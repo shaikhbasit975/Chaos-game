@@ -1,6 +1,6 @@
 # Chaos Cards — GitHub Actions & Local Android Build Guide (APK + AAB)
 
-This project is built as a **React + TypeScript + Vite** app with **Capacitor** Android packaging (`capacitor.config.ts`). It includes an automatic **GitHub Actions workflow** (`.github/workflows/build-android.yml`) that compiles **both** `.apk` and `.aab` files in the cloud when you upload/push this project to GitHub.
+This project is built as a **React + TypeScript + Vite** app with **Capacitor** Android packaging (`capacitor.config.json`). It includes an automatic **GitHub Actions workflow** (`.github/workflows/build-android.yml`) that compiles **both** `.apk` and `.aab` files in the cloud when you upload/push this project to GitHub.
 
 ## 1. Automatic Build on GitHub (Easiest — No Android Studio Needed)
 
