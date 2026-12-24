@@ -23,8 +23,8 @@ If you skip these secrets, the workflow still builds an installable `app-debug.a
 ## 2. Local Build (Alternative)
 
 ```bash
-npm install
-npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+npm install --legacy-peer-deps
+npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 npm run build
 npx cap add android
 npx cap sync android
