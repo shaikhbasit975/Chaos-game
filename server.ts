@@ -263,9 +263,9 @@ function scheduleServerLoops(room: RoomRecord): void {
     const MAX_BOT_DELAY_MS = 5000;
     const rawDelay =
       game.settings.mode === 'speed'
-        ? 1400 + Math.floor(Math.random() * 800)
-        : 2200 + Math.floor(Math.random() * 1600);
-    const delay = Math.min(MAX_BOT_DELAY_MS, Math.max(1200, rawDelay));
+        ? 1600 + Math.floor(Math.random() * 1000)
+        : 2600 + Math.floor(Math.random() * 1800);
+    const delay = Math.min(MAX_BOT_DELAY_MS, Math.max(1500, rawDelay));
     room.botTimer = setTimeout(() => {
       if (!room.game || room.game.phase !== 'playing') return;
       const view = buildClientView(room.game, activeMember.id);

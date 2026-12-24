@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Check,
   Info,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   RotateCw,
   Shield,
@@ -13,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ArenaBackdrop } from '../components/ArenaBackdrop';
-import { CharacterAvatar } from '../components/CharacterAvatar';
+import { CharacterAvatar, type AvatarPowerEffect } from '../components/CharacterAvatar';
 import { CardBackView, CardFamilyMedallion, PlayingCard } from '../components/PlayingCard';
 import {
   CARD_META,
@@ -26,6 +28,7 @@ import type {
   CardBackId,
   CardKind,
   ClientGameView,
+  FxEvent,
   GameCard,
   GameSettings,
   PlayableColor,
@@ -311,6 +314,192 @@ function getPowerTheme(kind: CardKind): PowerModalTheme {
   return POWER_MODAL_THEME[kind] ?? DEFAULT_POWER_THEME;
 }
 
+interface SeatPowerFx {
+  id: string;
+  effect: AvatarPowerEffect;
+  badge: string;
+  badgeBg: string;
+  badgeInk: string;
+  border: string;
+  glow: string;
+}
+
+interface SeatFxUpdate {
+  playerId: string;
+  fx: SeatPowerFx;
+  durationMs: number;
+}
+
+function makeSeatFx(
+  id: string,
+  effect: AvatarPowerEffect,
+  badge: string,
+  badgeBg: string,
+  badgeInk: string,
+  border: string,
+  glow: string,
+): SeatPowerFx {
+  return { id, effect, badge, badgeBg, badgeInk, border, glow };
+}
+
+function extractDrawBadge(label: string): string {
+  const m = label.match(/\+(\d+)/);
+  if (m) return `+${m[1]} CARDS`;
+  return '+DRAW';
+}
+
+function buildSeatFxUpdates(ev: FxEvent, allPlayerIds: string[]): SeatFxUpdate[] {
+  const id = ev.id;
+  const updates: SeatFxUpdate[] = [];
+  const push = (playerId: string | undefined, fx: SeatPowerFx, durationMs = 4200) => {
+    if (!playerId) return;
+    updates.push({ playerId, fx, durationMs });
+  };
+
+  switch (ev.type) {
+    case 'freeze':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'freeze', 'FROZEN!', '#67E8F9', '#082F49', '#7DD3FC', 'rgba(56,189,248,0.88)'),
+      );
+      break;
+    case 'inferno':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'fire', 'INFERNO +4', '#FF8A65', '#FFFFFF', '#FF5722', 'rgba(255,87,34,0.88)'),
+      );
+      break;
+    case 'draw':
+      if (ev.targetId) {
+        push(
+          ev.targetId,
+          makeSeatFx(
+            id,
+            'fire',
+            extractDrawBadge(ev.label),
+            '#FFB74D',
+            '#16092B',
+            '#FF8736',
+            'rgba(255,135,54,0.82)',
+          ),
+        );
+      }
+      break;
+    case 'time_bomb':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'bomb', 'BOMB!', '#FF477E', '#FFFFFF', '#FB7185', 'rgba(255,71,126,0.92)'),
+      );
+      break;
+    case 'bomb_explode':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'bomb', 'BOOM +4!', '#EF4444', '#FFFFFF', '#FCA5A5', 'rgba(239,68,68,0.95)'),
+      );
+      break;
+    case 'steal':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'purple', 'STOLEN!', '#C084FC', '#FFFFFF', '#A855F7', 'rgba(168,85,247,0.86)'),
+      );
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'purple', '+1 CARD', '#D8B4FE', '#16092B', '#C084FC', 'rgba(192,132,252,0.75)'),
+      );
+      break;
+    case 'swap':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'lime', 'SWAPPED!', '#D6FF43', '#16092B', '#A3E635', 'rgba(214,255,67,0.82)'),
+      );
+      if (ev.targetId && ev.targetId !== ev.actorId) {
+        push(
+          ev.targetId,
+          makeSeatFx(id, 'lime', 'SWAPPED!', '#D6FF43', '#16092B', '#A3E635', 'rgba(214,255,67,0.82)'),
+        );
+      }
+      break;
+    case 'shield':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'shield', 'BLOCKED!', '#BAE6FD', '#082F49', '#38BDF8', 'rgba(56,189,248,0.84)'),
+      );
+      break;
+    case 'ghost':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'ghost', 'DODGED!', '#EDE9FE', '#16092B', '#A78BFA', 'rgba(167,139,250,0.82)'),
+      );
+      break;
+    case 'mirror':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'purple', 'REFLECT!', '#E9D5FF', '#16092B', '#C084FC', 'rgba(192,132,252,0.86)'),
+      );
+      if (ev.targetId && ev.targetId !== ev.actorId) {
+        push(
+          ev.targetId,
+          makeSeatFx(id, 'purple', 'BOUNCED!', '#D8B4FE', '#16092B', '#A855F7', 'rgba(168,85,247,0.84)'),
+        );
+      }
+      break;
+    case 'magnet':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'shield', 'MAGNET!', '#67E8F9', '#082F49', '#34D8FF', 'rgba(52,216,255,0.84)'),
+      );
+      break;
+    case 'chaos_king':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'gold', 'CHAOS KING!', '#FFF176', '#16092B', '#FFD426', 'rgba(255,212,38,0.92)'),
+      );
+      break;
+    case 'chaos_catch':
+      push(
+        ev.targetId,
+        makeSeatFx(id, 'bomb', 'CAUGHT +2!', '#FF477E', '#FFFFFF', '#FDE047', 'rgba(255,71,126,0.9)'),
+      );
+      break;
+    case 'chaos_call':
+      push(
+        ev.actorId,
+        makeSeatFx(id, 'gold', 'CHAOS!', '#FFE659', '#16092B', '#FFD426', 'rgba(255,212,38,0.88)'),
+      );
+      break;
+    case 'chaos_event':
+      if (ev.label.toLowerCase().includes('skip') && ev.targetId) {
+        push(
+          ev.targetId,
+          makeSeatFx(id, 'skip', 'SKIPPED!', '#FDE047', '#16092B', '#FACC15', 'rgba(250,204,21,0.85)'),
+        );
+      }
+      break;
+    case 'equalizer':
+      for (const pid of allPlayerIds) {
+        push(
+          pid,
+          makeSeatFx(id, 'lime', 'BALANCED!', '#D6FF43', '#16092B', '#A3E635', 'rgba(214,255,67,0.72)'),
+          2800,
+        );
+      }
+      break;
+    case 'tornado':
+      for (const pid of allPlayerIds) {
+        push(
+          pid,
+          makeSeatFx(id, 'shield', 'SHUFFLED!', '#A5F3FC', '#082F49', '#22D3EE', 'rgba(34,211,238,0.78)'),
+          2800,
+        );
+      }
+      break;
+    default:
+      break;
+  }
+
+  return updates;
+}
+
 export function ArenaScreen({
   view,
   arenaTheme,
@@ -335,16 +524,21 @@ export function ArenaScreen({
   const [showEmotes, setShowEmotes] = useState(false);
   const [remainingSec, setRemainingSec] = useState<number>(view.turnDurationSec);
   const [shakeKey, setShakeKey] = useState(0);
-  const [bannerEvId, setBannerEvId] = useState<string | null>(null);
+  const [seatFxMap, setSeatFxMap] = useState<Record<string, SeatPowerFx>>({});
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+  );
   const [flights, setFlights] = useState<FlyingCard[]>([]);
   const [impactBurst, setImpactBurst] = useState<{ id: number; color: string } | null>(null);
   const [lastThrowActorId, setLastThrowActorId] = useState<string | null>(null);
   const dragStartY = useRef<number | null>(null);
   const wasMustDrawRef = useRef(false);
+  const seatFxTimersRef = useRef<Record<string, number>>({});
 
   const drawPileRef = useRef<HTMLButtonElement | null>(null);
   const discardPileRef = useRef<HTMLDivElement | null>(null);
   const selfHandRef = useRef<HTMLDivElement | null>(null);
+  const selfSeatRef = useRef<HTMLDivElement | null>(null);
   const oppRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const prevSnapshotRef = useRef<{
@@ -363,7 +557,28 @@ export function ArenaScreen({
     setFlights((prev) => [...prev.slice(-10), { ...flight, id }]);
     window.setTimeout(() => {
       setFlights((prev) => prev.filter((f) => f.id !== id));
-    }, 960 + flight.delayMs);
+    }, 1120 + flight.delayMs);
+  };
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    sound.select();
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      } else {
+        await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions);
+        const orient = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
+        await orient?.lock?.('landscape').catch(() => {});
+      }
+    } catch {
+      // Fullscreen may be blocked in embedded previews or unsupported browsers
+    }
   };
 
   const getCenter = (el: HTMLElement | null, fallbackX: number, fallbackY: number) => {
@@ -415,7 +630,7 @@ export function ArenaScreen({
     const cardH = vw >= 640 ? 160 : 124;
     const drawCenter = getCenter(drawPileRef.current, vw * 0.38, vh * 0.48);
     const discardCenter = getCenter(discardPileRef.current, vw * 0.62, vh * 0.48);
-    const selfCenter = getCenter(selfHandRef.current, vw * 0.5, vh * 0.85);
+    const selfCenter = getCenter(selfSeatRef.current ?? selfHandRef.current, vw * 0.5, vh * 0.88);
 
     // 1. Card throw animation when the active discard card changes
     if (view.topCard.id !== prev.topCardId) {
@@ -460,7 +675,7 @@ export function ArenaScreen({
         setImpactBurst({ id: burstId, color: burstColor });
         window.setTimeout(() => {
           setImpactBurst((curr) => (curr && curr.id === burstId ? null : curr));
-        }, 840);
+        }, 940);
       }
     }
 
@@ -519,18 +734,54 @@ export function ArenaScreen({
     };
   }, [view.id, view.topCard.id, view.myHand.length, view.lastEvent?.id, view.currentTurnPlayerId]);
 
-  // Trigger brief impact shake + banner drop on dramatic events
+  // Apply diegetic power effects directly onto affected players' profile seats (no floating popup!)
   useEffect(() => {
-    if (!view.lastEvent) return;
-    setBannerEvId(view.lastEvent.id);
+    const ev = view.lastEvent;
+    if (!ev) return;
+
+    const isMatchStart = ev.label.toLowerCase().startsWith('match started');
+    if (!isMatchStart) {
+      const activeIds = view.players.filter((p) => p.finishedOrder === null).map((p) => p.id);
+      const updates = buildSeatFxUpdates(ev, activeIds);
+      if (updates.length > 0) {
+        setSeatFxMap((prev) => {
+          const next = { ...prev };
+          for (const u of updates) next[u.playerId] = u.fx;
+          return next;
+        });
+        for (const u of updates) {
+          const existing = seatFxTimersRef.current[u.playerId];
+          if (existing) window.clearTimeout(existing);
+          seatFxTimersRef.current[u.playerId] = window.setTimeout(() => {
+            setSeatFxMap((curr) => {
+              if (curr[u.playerId]?.id !== u.fx.id) return curr;
+              const copy = { ...curr };
+              delete copy[u.playerId];
+              return copy;
+            });
+            delete seatFxTimersRef.current[u.playerId];
+          }, u.durationMs);
+        }
+      }
+    }
+
     if (
       ['inferno', 'bomb_explode', 'chaos_king', 'tornado', 'steal', 'swap', 'mirror', 'chaos_catch'].includes(
-        view.lastEvent.type,
+        ev.type,
       )
     ) {
       setShakeKey((k) => k + 1);
     }
   }, [view.lastEvent?.id]);
+
+  useEffect(() => {
+    return () => {
+      for (const timer of Object.values(seatFxTimersRef.current)) {
+        window.clearTimeout(timer);
+      }
+      seatFxTimersRef.current = {};
+    };
+  }, []);
 
   // Clear selection whenever turn changes or card disappears
   useEffect(() => {
@@ -651,6 +902,167 @@ export function ArenaScreen({
 
   const timerPct = Math.max(0, Math.min(100, (remainingSec / Math.max(1, view.turnDurationSec)) * 100));
   const activeColorMeta = COLOR_META[view.activeColor];
+  const selfSeatFx = selfPlayer ? seatFxMap[selfPlayer.id] ?? null : null;
+  const selfIsFrozen = Boolean((selfPlayer && selfPlayer.frozenTurns > 0) || selfSeatFx?.effect === 'freeze');
+  const selfIsGhost = Boolean(selfPlayer?.ghostProtected || selfSeatFx?.effect === 'ghost');
+  const selfJustThrew = lastThrowActorId === view.selfId;
+
+  // Partition opponents cleanly around the left, top, and right sides of the table
+  const { leftOpps, topOpps, rightOpps } = useMemo(() => {
+    const n = opponents.length;
+    if (n === 0) return { leftOpps: [] as PublicPlayerView[], topOpps: [] as PublicPlayerView[], rightOpps: [] as PublicPlayerView[] };
+    if (n === 1) return { leftOpps: [] as PublicPlayerView[], topOpps: opponents, rightOpps: [] as PublicPlayerView[] };
+    if (n === 2) return { leftOpps: [opponents[0]], topOpps: [] as PublicPlayerView[], rightOpps: [opponents[1]] };
+    if (n === 3) return { leftOpps: [opponents[0]], topOpps: [opponents[1]], rightOpps: [opponents[2]] };
+    const sideCount = n >= 6 ? 2 : 1;
+    return {
+      leftOpps: opponents.slice(0, sideCount),
+      topOpps: opponents.slice(sideCount, n - sideCount),
+      rightOpps: opponents.slice(n - sideCount),
+    };
+  }, [opponents]);
+
+  const renderOpponentSeat = (opp: PublicPlayerView, side: 'top' | 'left' | 'right') => {
+    const isTurn = view.currentTurnPlayerId === opp.id;
+    const isTarget = view.pendingAttack?.targetPlayerId === opp.id;
+    const justThrew = lastThrowActorId === opp.id;
+    const fx = seatFxMap[opp.id] ?? null;
+    const isFrozen = opp.frozenTurns > 0 || fx?.effect === 'freeze';
+    const isGhost = opp.ghostProtected || fx?.effect === 'ghost';
+    const isEmber = fx?.effect === 'fire' || fx?.effect === 'bomb';
+    const bomb = view.activeBombs.find((b) => b.holderId === opp.id);
+    const catchable = view.catchablePlayerIds.includes(opp.id);
+    const emote = recentEmotes.find((e) => e.playerId === opp.id);
+
+    const borderColor = fx
+      ? fx.border
+      : isFrozen
+        ? '#7DD3FC'
+        : justThrew
+          ? '#34D8FF'
+          : isTarget
+            ? '#FF477E'
+            : isTurn
+              ? '#FFD426'
+              : 'rgba(139,92,246,0.55)';
+
+    const seatGlow = fx
+      ? `0 4px 0 #0A0318, 0 0 24px ${fx.glow}`
+      : isFrozen
+        ? '0 4px 0 #082F49, 0 0 20px rgba(56,189,248,0.75)'
+        : justThrew
+          ? '0 4px 0 #082F49, 0 0 20px rgba(52,216,255,0.68)'
+          : isTurn || isTarget
+            ? '0 4px 0 #0A0318, 0 0 18px rgba(255,212,38,0.45)'
+            : '0 4px 0 #0A0318';
+
+    const seatAnimClass =
+      !settings.reducedMotion && isFrozen
+        ? 'animate-seat-freeze'
+        : !settings.reducedMotion && isEmber
+          ? 'animate-seat-ember'
+          : '';
+
+    const emotePos =
+      side === 'top'
+        ? '-bottom-5 left-1/2 -translate-x-1/2'
+        : side === 'left'
+          ? '-top-3 left-full ml-1.5'
+          : '-top-3 right-full mr-1.5';
+
+    return (
+      <div
+        key={opp.id}
+        ref={(el) => {
+          oppRefs.current[opp.id] = el;
+        }}
+        className={`relative flex flex-col items-center shrink-0 transition-transform duration-200 rounded-2xl border-2 backdrop-blur-md ${
+          side === 'top'
+            ? 'px-2.5 py-1 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:px-2.5 [@media(max-height:500px)]:py-0.5 min-w-[78px] sm:min-w-[96px]'
+            : 'px-2 py-1.5 sm:px-3 sm:py-2 [@media(max-height:500px)]:px-1.5 [@media(max-height:500px)]:py-1 min-w-[76px] sm:min-w-[98px]'
+        } ${fx || justThrew ? 'scale-[1.06] z-20' : isTurn || isTarget ? 'scale-[1.03] z-10' : ''} ${
+          opp.finishedOrder !== null ? 'opacity-50' : ''
+        } ${seatAnimClass}`}
+        style={{
+          borderColor,
+          boxShadow: seatGlow,
+          background: isFrozen
+            ? 'linear-gradient(145deg, rgba(186,230,253,0.28) 0%, rgba(14,116,144,0.48) 55%, rgba(8,47,73,0.78) 100%)'
+            : 'linear-gradient(180deg, rgba(35,14,68,0.88) 0%, rgba(16,6,34,0.92) 100%)',
+        }}
+      >
+        {/* Diegetic power badge popping directly on the affected player's seat */}
+        {fx && (
+          <div
+            key={`${fx.id}_${opp.id}`}
+            className="animate-seat-badge pointer-events-none absolute -top-3.5 left-1/2 z-30 px-2.5 py-0.5 rounded-full border border-white/80 font-display font-extrabold text-[9px] sm:text-[10px] tracking-wide whitespace-nowrap uppercase shadow-[0_3px_0_rgba(0,0,0,0.55)]"
+            style={{ backgroundColor: fx.badgeBg, color: fx.badgeInk }}
+          >
+            {fx.badge}
+          </div>
+        )}
+
+        {emote && (
+          <div
+            className={`absolute ${emotePos} px-2.5 py-0.5 rounded-lg bg-[#FFD426] text-[#16092B] text-[10px] font-display font-extrabold whitespace-nowrap z-30 border-2 border-[#16092B] shadow`}
+          >
+            {emote.label}
+          </div>
+        )}
+
+        <CharacterAvatar
+          avatarId={opp.avatarId}
+          color={opp.avatarColor}
+          size={side === 'top' ? 38 : 42}
+          frozen={isFrozen}
+          ghost={isGhost}
+          powerEffect={fx?.effect ?? null}
+          bombTicks={bomb?.turnsLeft}
+          activeTurn={isTurn || isTarget || justThrew || Boolean(fx)}
+          isCrown={opp.isHost}
+          timerPct={isTurn || isTarget ? timerPct : undefined}
+          remainingSec={isTurn || isTarget ? remainingSec : undefined}
+        />
+
+        <div className={`flex flex-col ${side === 'top' ? 'items-center [@media(max-height:500px)]:items-start' : 'items-center'}`}>
+          <div className="mt-0.5 [@media(max-height:500px)]:mt-0 text-[11px] [@media(max-height:500px)]:text-[10px] font-display font-bold text-white max-w-[76px] sm:max-w-[90px] truncate leading-tight drop-shadow-[0_1px_0_#120821]">
+            {opp.nickname}
+          </div>
+
+          <div className="mt-0.5 px-2 py-0.5 rounded-full bg-[#120821]/92 border border-[#7C3AED]/80 text-[9px] font-mono font-bold text-white tabular-nums leading-none flex items-center gap-1 whitespace-nowrap">
+            <span>{opp.finishedOrder !== null ? `#${opp.finishedOrder}` : `${opp.handCount} Cards`}</span>
+            {opp.teamId !== null && (
+              <span style={{ color: opp.teamId === 0 ? '#38BDF8' : '#FF477E' }}>T{opp.teamId + 1}</span>
+            )}
+          </div>
+        </div>
+
+        {!fx && isFrozen ? (
+          <span className="mt-0.5 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#A5F3FC] to-[#0284C7] text-[#082F49] text-[8px] font-display font-extrabold tracking-wide leading-none">
+            FROZEN
+          </span>
+        ) : !fx && justThrew ? (
+          <span className="mt-0.5 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#67E8F9] to-[#0284C7] text-[#082F49] text-[8px] font-display font-extrabold tracking-wide leading-none shadow-[0_0_10px_rgba(52,216,255,0.7)]">
+            PLAYED!
+          </span>
+        ) : !fx && (isTurn || isTarget) ? (
+          <span className="mt-0.5 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FFE659] to-[#F59E0B] text-[#16092B] text-[8px] font-display font-extrabold tracking-wide leading-none">
+            {isTarget ? 'TARGET' : 'TURN'}
+          </span>
+        ) : null}
+
+        {catchable && (
+          <button
+            type="button"
+            onClick={() => onCatchChaos(opp.id)}
+            className="tactile-btn absolute -top-2 inset-x-1 h-7 px-2 rounded-full bg-[#FF477E] text-white border-2 border-white font-display font-extrabold text-[10px] shadow-[0_3px_0_#881337] cursor-pointer z-30"
+          >
+            CATCH!
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -661,8 +1073,8 @@ export function ArenaScreen({
     >
       <ArenaBackdrop themeId={arenaTheme} />
 
-      {/* TOP BAR & CIRCULAR OPPONENT CHIPS */}
-      <header className="relative z-20 safe-top px-3 sm:px-5 pb-1 flex items-start gap-2.5">
+      {/* TOP BAR: Back + Top-Side Opponents + Fullscreen & Sound */}
+      <header className="relative z-20 safe-top [@media(max-height:500px)]:pt-1 px-3 sm:px-5 pb-0.5 [@media(max-height:500px)]:pb-0 grid grid-cols-[auto_1fr_auto] items-start gap-2">
         <button
           type="button"
           onClick={() => {
@@ -670,123 +1082,54 @@ export function ArenaScreen({
             onExit();
           }}
           aria-label="Leave match"
-          className="tactile-btn h-11 w-11 rounded-2xl bg-gradient-to-b from-[#6D28D9] via-[#4C1D95] to-[#241046] border-2 border-[#D8B4FE] shadow-[0_4px_0_#120821,0_0_14px_rgba(168,85,247,0.35)] flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] shrink-0 cursor-pointer"
+          className="tactile-btn h-11 w-11 [@media(max-height:500px)]:h-9 [@media(max-height:500px)]:w-9 rounded-2xl bg-gradient-to-b from-[#6D28D9] via-[#4C1D95] to-[#241046] border-2 border-[#D8B4FE] shadow-[0_4px_0_#120821,0_0_14px_rgba(168,85,247,0.35)] flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] shrink-0 cursor-pointer"
         >
-          <ArrowLeft className="w-5 h-5 stroke-[2.8]" />
+          <ArrowLeft className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4 stroke-[2.8]" />
         </button>
 
-        {/* Opponent circular avatar chips */}
-        <div className="flex-1 flex items-start justify-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar pt-2 pb-1">
-          {opponents.map((opp) => {
-            const isTurn = view.currentTurnPlayerId === opp.id;
-            const isTarget = view.pendingAttack?.targetPlayerId === opp.id;
-            const justThrew = lastThrowActorId === opp.id;
-            const bomb = view.activeBombs.find((b) => b.holderId === opp.id);
-            const catchable = view.catchablePlayerIds.includes(opp.id);
-            const emote = recentEmotes.find((e) => e.playerId === opp.id);
-
-            return (
-              <div
-                key={opp.id}
-                ref={(el) => {
-                  oppRefs.current[opp.id] = el;
-                }}
-                className={`relative flex flex-col items-center shrink-0 min-w-[68px] sm:min-w-[82px] md:min-w-[94px] transition-transform duration-200 ${
-                  justThrew ? 'scale-110 z-20' : isTurn || isTarget ? 'scale-105' : ''
-                } ${opp.finishedOrder !== null ? 'opacity-50' : ''}`}
-              >
-                {justThrew && (
-                  <div
-                    className="pointer-events-none absolute -inset-1.5 rounded-2xl border-2 border-[#34D8FF] bg-[#34D8FF]/12 shadow-[0_0_22px_rgba(52,216,255,0.65)] animate-pulse"
-                    aria-hidden="true"
-                  />
-                )}
-
-                {emote && (
-                  <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-lg bg-[#FFD426] text-[#16092B] text-[10px] font-display font-extrabold whitespace-nowrap z-30 border-2 border-[#16092B]">
-                    {emote.label}
-                  </div>
-                )}
-
-                <CharacterAvatar
-                  avatarId={opp.avatarId}
-                  color={opp.avatarColor}
-                  size={44}
-                  frozen={opp.frozenTurns > 0}
-                  ghost={opp.ghostProtected}
-                  bombTicks={bomb?.turnsLeft}
-                  activeTurn={isTurn || isTarget || justThrew}
-                  isCrown={opp.isHost}
-                  timerPct={isTurn || isTarget ? timerPct : undefined}
-                  remainingSec={isTurn || isTarget ? remainingSec : undefined}
-                />
-
-                <div className="mt-1 text-[11px] font-display font-bold text-white max-w-[76px] truncate leading-tight drop-shadow-[0_1px_0_#120821]">
-                  {opp.nickname}
-                </div>
-
-                <div className="mt-0.5 px-2.5 py-0.5 rounded-full bg-[#120821]/92 border border-[#7C3AED] text-[10px] font-mono font-bold text-white tabular-nums leading-none flex items-center gap-1">
-                  <span>{opp.finishedOrder !== null ? `#${opp.finishedOrder}` : `${opp.handCount} Cards`}</span>
-                  {opp.teamId !== null && (
-                    <span style={{ color: opp.teamId === 0 ? '#38BDF8' : '#FF477E' }}>
-                      T{opp.teamId + 1}
-                    </span>
-                  )}
-                </div>
-
-                {justThrew ? (
-                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#67E8F9] to-[#0284C7] text-[#082F49] text-[9px] font-display font-extrabold tracking-wide leading-none shadow-[0_0_10px_rgba(52,216,255,0.7)]">
-                    PLAYED!
-                  </span>
-                ) : (isTurn || isTarget) && (
-                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE659] to-[#F59E0B] text-[#16092B] text-[9px] font-display font-extrabold tracking-wide leading-none">
-                    {isTarget ? 'TARGET' : 'TURN'}
-                  </span>
-                )}
-
-                {catchable && (
-                  <button
-                    type="button"
-                    onClick={() => onCatchChaos(opp.id)}
-                    className="tactile-btn absolute -top-2 inset-x-0 h-7 px-2 rounded-full bg-[#FF477E] text-white border-2 border-white font-display font-extrabold text-[10px] shadow-[0_3px_0_#881337] cursor-pointer z-20"
-                  >
-                    CATCH!
-                  </button>
-                )}
-              </div>
-            );
-          })}
+        {/* Top-side opponent seat(s) */}
+        <div className="flex items-start justify-center gap-3 sm:gap-6 pt-1 [@media(max-height:500px)]:pt-0 min-h-[1px]">
+          {topOpps.map((opp) => renderOpponentSeat(opp, 'top'))}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label="Toggle sound"
-          className="tactile-btn h-11 w-11 rounded-2xl bg-gradient-to-b from-[#6D28D9] via-[#4C1D95] to-[#241046] border-2 border-[#D8B4FE] shadow-[0_4px_0_#120821,0_0_14px_rgba(168,85,247,0.35)] flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] shrink-0 cursor-pointer"
-        >
-          {settings.sfxVolume > 0 ? <Volume2 className="w-5 h-5 stroke-[2.4]" /> : <VolumeX className="w-5 h-5 text-[#FF477E] stroke-[2.4]" />}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            className="tactile-btn h-11 w-11 [@media(max-height:500px)]:h-9 [@media(max-height:500px)]:w-9 rounded-2xl bg-gradient-to-b from-[#0EA5E9] via-[#0284C7] to-[#0C4A6E] border-2 border-[#BAE6FD] shadow-[0_4px_0_#082F49,0_0_14px_rgba(56,189,248,0.35)] flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] shrink-0 cursor-pointer"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4 stroke-[2.4]" />
+            ) : (
+              <Maximize2 className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4 stroke-[2.4]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label="Toggle sound"
+            className="tactile-btn h-11 w-11 [@media(max-height:500px)]:h-9 [@media(max-height:500px)]:w-9 rounded-2xl bg-gradient-to-b from-[#6D28D9] via-[#4C1D95] to-[#241046] border-2 border-[#D8B4FE] shadow-[0_4px_0_#120821,0_0_14px_rgba(168,85,247,0.35)] flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] shrink-0 cursor-pointer"
+          >
+            {settings.sfxVolume > 0 ? (
+              <Volume2 className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4 stroke-[2.4]" />
+            ) : (
+              <VolumeX className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4 text-[#FF477E] stroke-[2.4]" />
+            )}
+          </button>
+        </div>
       </header>
 
-      {/* Non-blocking dramatic event announcement banner */}
-      {bannerEvId && view.lastEvent && (
-        <div
-          key={bannerEvId}
-          className="animate-banner-drop fixed top-[116px] sm:top-[128px] left-1/2 z-40 pointer-events-none px-4 py-2 rounded-2xl bg-[#16092B]/95 border-2 border-[#FFD426] shadow-[0_6px_0_rgba(0,0,0,0.45)] text-center max-w-[90vw]"
-        >
-          <div className="font-display font-extrabold text-xs sm:text-sm text-[#FFD426] leading-tight">
-            {view.lastEvent.label}
-          </div>
-          {view.lastEvent.quip && (
-            <div className="text-[11px] font-semibold text-white/85">
-              {view.lastEvent.quip}
-            </div>
-          )}
+      {/* CENTER PLAYABLE TABLE: Left Opponents | Piles & Status | Right Opponents */}
+      <main className="relative z-10 flex-1 grid grid-cols-[auto_1fr_auto] items-center px-2.5 sm:px-6 gap-2 sm:gap-5 min-h-0">
+        {/* Left-side opponent seat(s) */}
+        <div className="flex flex-col items-center justify-center gap-3 min-w-[78px] sm:min-w-[104px]">
+          {leftOpps.map((opp) => renderOpponentSeat(opp, 'left'))}
         </div>
-      )}
 
-      {/* CENTER PLAYABLE TABLE */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 gap-3 min-h-0">
+        {/* Center arena: Chaos modifiers + Draw/Active cards + Turn badge */}
+        <div className="flex flex-col items-center justify-center gap-2 [@media(max-height:500px)]:gap-1 min-w-0">
         {/* Global Chaos Modifiers Row */}
         {(view.colorLockTurns > 0 ||
           view.doubleTroubleActive ||
@@ -818,7 +1161,7 @@ export function ArenaScreen({
 
         {/* Stacked Draw Pile + Active Card + Flow indicator */}
         <div
-          className="relative flex items-center justify-center gap-7 sm:gap-12 py-4 px-4"
+          className="relative flex items-center justify-center gap-7 sm:gap-12 py-3 [@media(max-height:500px)]:py-0 [@media(max-height:500px)]:scale-[0.52] [@media(max-height:500px)]:-my-12 px-4"
           style={{ perspective: '960px' }}
         >
           {/* Ambient active-suit spotlight aura underneath the center cards */}
@@ -966,7 +1309,7 @@ export function ArenaScreen({
         </div>
 
         {/* Turn status badge */}
-        <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#16092B]/90 border-2 border-[#8B5CF6] text-xs sm:text-sm font-display font-extrabold">
+        <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-0.5 rounded-full bg-[#16092B]/90 border-2 border-[#8B5CF6] text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] font-display font-extrabold">
           {isReactionTarget ? (
             <span className="text-[#FF477E] flex items-center gap-1.5">
               <Shield className="w-4 h-4" />
@@ -1007,149 +1350,27 @@ export function ArenaScreen({
             </button>
           </div>
         )}
-      </main>
-
-      {/* BOTTOM PLAYER DOCK: Self profile (with timer ring) + Sort + CALL CHAOS! + Emote */}
-      <footer className="relative z-20 w-full safe-bottom pt-2 bg-gradient-to-t from-[#0E091A]/95 via-[#0E091A]/85 to-transparent">
-        {/* Controls row: roomy 44px-class mobile buttons, single sleek row on tablet/desktop */}
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 mb-1">
-          {/* Left: Self avatar with integrated countdown timer ring + comfortable sort pills */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            {selfPlayer && (
-              <div className="flex items-center gap-2">
-                <CharacterAvatar
-                  avatarId={selfPlayer.avatarId}
-                  color={selfPlayer.avatarColor}
-                  size={42}
-                  frozen={selfPlayer.frozenTurns > 0}
-                  ghost={selfPlayer.ghostProtected}
-                  bombTicks={activeBombSelf?.turnsLeft}
-                  activeTurn={isMyTurn || isReactionTarget}
-                  isCrown={selfPlayer.isHost}
-                  timerPct={isMyTurn || isReactionTarget ? timerPct : undefined}
-                  remainingSec={isMyTurn || isReactionTarget ? remainingSec : undefined}
-                />
-                <div className="hidden md:flex flex-col leading-tight">
-                  <span className="font-display font-bold text-xs text-white max-w-[96px] truncate">
-                    {selfPlayer.nickname}
-                  </span>
-                  <span className="text-[11px] font-mono text-[#FFD426] tabular-nums">
-                    {view.myHand.length} Cards
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center gap-1 bg-[#16092B]/92 p-1 rounded-2xl border-2 border-[#7C3AED] shadow-[0_3px_0_#0B0417] shrink-0">
-              {(['color', 'number', 'power'] as SortMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    sound.select();
-                    setSortMode(m);
-                  }}
-                  className={`h-9 px-3 sm:px-3.5 rounded-xl text-xs font-display font-extrabold capitalize whitespace-nowrap cursor-pointer transition-colors ${
-                    sortMode === m
-                      ? 'bg-gradient-to-b from-[#FFE659] to-[#F59E0B] text-[#16092B] shadow-[0_2px_0_#92400E]'
-                      : 'text-[#E9D5FF]/85 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Center hexagonal CALL CHAOS! button + comfortable action helpers */}
-          <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
-            {activeBombSelf && (
-              <span className="h-9 px-3 flex items-center rounded-full bg-[#FF477E] text-white font-mono text-xs font-bold border-2 border-white whitespace-nowrap">
-                BOMB: {activeBombSelf.turnsLeft}
-              </span>
-            )}
-
-            {isMyTurn && view.pendingDrawCardId && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.select();
-                  onPassAfterDraw();
-                }}
-                className="tactile-btn h-11 px-5 rounded-full bg-gradient-to-b from-[#2E1A5C] to-[#170C33] text-white border-2 border-[#38BDF8] shadow-[0_3px_0_#0C4A6E] font-display font-extrabold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
-              >
-                Pass
-              </button>
-            )}
-
-            {selectedCard && (
-              <button
-                type="button"
-                onClick={() => initiateCardPlay(selectedCard)}
-                className="tactile-btn btn-gloss-cyan h-11 px-4 sm:px-5 rounded-full font-display font-extrabold italic text-xs sm:text-sm whitespace-nowrap cursor-pointer"
-              >
-                PLAY {CARD_META[selectedCard.kind].shortLabel}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onCallChaos}
-              disabled={!view.canCallChaos}
-              className={`tactile-btn h-11 sm:h-12 px-5 sm:px-8 font-display font-extrabold italic text-xs sm:text-base tracking-wide whitespace-nowrap shrink-0 cursor-pointer ${
-                view.canCallChaos
-                  ? 'btn-call-chaos'
-                  : 'btn-call-chaos-disabled cursor-not-allowed'
-              }`}
-            >
-              CALL CHAOS!
-            </button>
-
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.select();
-                  setShowEmotes((v) => !v);
-                }}
-                aria-label="Send emote"
-                className="tactile-btn h-11 w-11 rounded-full bg-gradient-to-b from-[#A855F7] to-[#581C87] border-2 border-[#E9D5FF] shadow-[0_4px_0_#120821] flex items-center justify-center text-white cursor-pointer"
-              >
-                <Smile className="w-5 h-5" />
-              </button>
-              {showEmotes && (
-                <div className="absolute bottom-14 right-0 p-2.5 rounded-2xl bg-[#16092B] border-2 border-[#A855F7] shadow-2xl grid grid-cols-2 gap-2 w-44 z-40 animate-modal-pop">
-                  {QUICK_EMOTES.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      onClick={() => {
-                        sound.select();
-                        onSendEmote(e.id);
-                        setShowEmotes(false);
-                      }}
-                      className="tactile-btn h-10 px-2 rounded-xl bg-[#2E1065] text-xs font-display font-bold text-white hover:bg-[#FFD426] hover:text-[#16092B] cursor-pointer"
-                    >
-                      {e.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
         </div>
 
-        {/* Curved scrollable player hand fan with grounded contact shadow */}
+        {/* Right-side opponent seat(s) */}
+        <div className="flex flex-col items-center justify-center gap-3 min-w-[78px] sm:min-w-[104px]">
+          {rightOpps.map((opp) => renderOpponentSeat(opp, 'right'))}
+        </div>
+      </main>
+
+      {/* BOTTOM PLAYER AREA: Curved hand fan DIRECTLY ABOVE YOUR centered profile seat */}
+      <footer className="relative z-20 w-full safe-bottom [@media(max-height:500px)]:pb-1 pt-0.5 bg-gradient-to-t from-[#0E091A]/95 via-[#0E091A]/75 to-transparent">
+        {/* Row 1: Curved scrollable player hand fan right above your profile seat */}
         <div
           ref={selfHandRef}
-          className="relative w-full overflow-x-auto no-scrollbar px-4 pt-5 sm:pt-6 pb-3"
+          className="relative w-full overflow-x-auto overflow-y-hidden no-scrollbar px-4 pt-3 [@media(min-height:501px)]:sm:pt-4 [@media(max-height:500px)]:pt-0 pb-1 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:h-[86px] [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-end"
           style={{ WebkitOverflowScrolling: 'touch', perspective: '900px' }}
         >
           <div
-            className="pointer-events-none absolute inset-x-10 bottom-1 h-6 rounded-full bg-black/75 blur-xl"
+            className="pointer-events-none absolute inset-x-10 bottom-0 h-5 rounded-full bg-black/70 blur-xl"
             aria-hidden="true"
           />
-          <div className="relative z-10 flex items-end justify-start sm:justify-center min-w-max mx-auto px-2 sm:px-4">
+          <div className="relative z-10 flex items-end justify-start sm:justify-center min-w-max mx-auto px-2 sm:px-4 [@media(max-height:500px)]:scale-[0.55] [@media(max-height:500px)]:origin-bottom [@media(max-height:500px)]:pb-1">
             {sortedHand.map((card, i) => {
               const total = sortedHand.length;
               const center = (total - 1) / 2;
@@ -1200,6 +1421,201 @@ export function ArenaScreen({
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* Row 2: Sort pills (left) | YOUR centered Profile Seat pedestal | Actions & CALL CHAOS! (right) */}
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-1 [@media(max-height:500px)]:pt-0.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {/* Left: Sort pills */}
+          <div className="flex items-center justify-start min-w-0">
+            <div className="flex items-center gap-1 bg-[#16092B]/92 p-1 rounded-2xl border-2 border-[#7C3AED] shadow-[0_3px_0_#0B0417] shrink-0">
+              {(['color', 'number', 'power'] as SortMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    sound.select();
+                    setSortMode(m);
+                  }}
+                  className={`h-8 sm:h-9 [@media(max-height:500px)]:h-7 px-2.5 sm:px-3.5 [@media(max-height:500px)]:px-2 rounded-xl text-[11px] sm:text-xs font-display font-extrabold capitalize whitespace-nowrap cursor-pointer transition-colors ${
+                    sortMode === m
+                      ? 'bg-gradient-to-b from-[#FFE659] to-[#F59E0B] text-[#16092B] shadow-[0_2px_0_#92400E]'
+                      : 'text-[#E9D5FF]/85 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Center: YOUR Profile Seat Pedestal directly under your cards */}
+          <div
+            ref={selfSeatRef}
+            className={`relative flex items-center gap-2 sm:gap-2.5 px-3 sm:px-4 py-1.5 [@media(max-height:500px)]:px-2.5 [@media(max-height:500px)]:py-1 rounded-2xl border-2 backdrop-blur-md transition-transform duration-200 ${
+              selfSeatFx || selfJustThrew ? 'scale-[1.06] z-20' : isMyTurn || isReactionTarget ? 'scale-[1.03] z-10' : ''
+            } ${
+              !settings.reducedMotion && selfIsFrozen
+                ? 'animate-seat-freeze'
+                : !settings.reducedMotion && (selfSeatFx?.effect === 'fire' || selfSeatFx?.effect === 'bomb')
+                  ? 'animate-seat-ember'
+                  : ''
+            }`}
+            style={{
+              borderColor: selfSeatFx
+                ? selfSeatFx.border
+                : selfIsFrozen
+                  ? '#7DD3FC'
+                  : selfJustThrew
+                    ? '#34D8FF'
+                    : isReactionTarget
+                      ? '#FF477E'
+                      : isMyTurn
+                        ? '#FFD426'
+                        : 'rgba(139,92,246,0.75)',
+              boxShadow: selfSeatFx
+                ? `0 4px 0 #0A0318, 0 0 26px ${selfSeatFx.glow}`
+                : selfIsFrozen
+                  ? '0 4px 0 #082F49, 0 0 22px rgba(56,189,248,0.82)'
+                  : isMyTurn
+                    ? '0 4px 0 #0A0318, 0 0 20px rgba(255,212,38,0.55)'
+                    : '0 4px 0 #0A0318',
+              background: selfIsFrozen
+                ? 'linear-gradient(145deg, rgba(186,230,253,0.32) 0%, rgba(14,116,144,0.5) 55%, rgba(8,47,73,0.82) 100%)'
+                : 'linear-gradient(180deg, rgba(44,18,88,0.92) 0%, rgba(18,7,38,0.96) 100%)',
+            }}
+          >
+            {/* Diegetic power badge popping directly on YOUR profile seat */}
+            {selfSeatFx && (
+              <div
+                key={`${selfSeatFx.id}_self`}
+                className="animate-seat-badge pointer-events-none absolute -top-3.5 left-1/2 z-30 px-2.5 py-0.5 rounded-full border border-white/80 font-display font-extrabold text-[9px] sm:text-[10px] tracking-wide whitespace-nowrap uppercase shadow-[0_3px_0_rgba(0,0,0,0.55)]"
+                style={{ backgroundColor: selfSeatFx.badgeBg, color: selfSeatFx.badgeInk }}
+              >
+                {selfSeatFx.badge}
+              </div>
+            )}
+
+            {selfPlayer && (
+              <>
+                <CharacterAvatar
+                  avatarId={selfPlayer.avatarId}
+                  color={selfPlayer.avatarColor}
+                  size={36}
+                  frozen={selfIsFrozen}
+                  ghost={selfIsGhost}
+                  powerEffect={selfSeatFx?.effect ?? null}
+                  bombTicks={activeBombSelf?.turnsLeft}
+                  activeTurn={isMyTurn || isReactionTarget || selfJustThrew || Boolean(selfSeatFx)}
+                  isCrown={selfPlayer.isHost}
+                  timerPct={isMyTurn || isReactionTarget ? timerPct : undefined}
+                  remainingSec={isMyTurn || isReactionTarget ? remainingSec : undefined}
+                />
+                <div className="flex flex-col leading-tight min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-display font-extrabold text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] text-white max-w-[84px] sm:max-w-[116px] truncate">
+                      {selfPlayer.nickname}
+                    </span>
+                    {!selfSeatFx && selfIsFrozen && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#67E8F9] text-[#082F49] text-[8px] font-display font-extrabold leading-none">
+                        FROZEN
+                      </span>
+                    )}
+                    {!selfSeatFx && !selfIsFrozen && selfJustThrew && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#67E8F9] text-[#082F49] text-[8px] font-display font-extrabold leading-none">
+                        PLAYED!
+                      </span>
+                    )}
+                    {!selfSeatFx && !selfIsFrozen && !selfJustThrew && isMyTurn && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#FFD426] text-[#16092B] text-[8px] font-display font-extrabold leading-none">
+                        YOU
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] sm:text-[11px] font-mono font-bold text-[#FFD426] tabular-nums">
+                      {view.myHand.length} Cards
+                    </span>
+                    {activeBombSelf && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#FF477E] text-white font-mono text-[8px] font-bold leading-none animate-pulse">
+                        BOMB {activeBombSelf.turnsLeft}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Right: Pass / Play + CALL CHAOS! + Emote */}
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
+            {isMyTurn && view.pendingDrawCardId && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.select();
+                  onPassAfterDraw();
+                }}
+                className="tactile-btn h-9 sm:h-10 [@media(max-height:500px)]:h-8 px-3 sm:px-4 rounded-full bg-gradient-to-b from-[#2E1A5C] to-[#170C33] text-white border-2 border-[#38BDF8] shadow-[0_3px_0_#0C4A6E] font-display font-extrabold text-[11px] sm:text-xs whitespace-nowrap cursor-pointer"
+              >
+                Pass
+              </button>
+            )}
+
+            {selectedCard && (
+              <button
+                type="button"
+                onClick={() => initiateCardPlay(selectedCard)}
+                className="tactile-btn btn-gloss-cyan h-9 sm:h-10 [@media(max-height:500px)]:h-8 px-3 sm:px-4 rounded-full font-display font-extrabold italic text-[11px] sm:text-xs whitespace-nowrap cursor-pointer"
+              >
+                PLAY {CARD_META[selectedCard.kind].shortLabel}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onCallChaos}
+              disabled={!view.canCallChaos}
+              className={`tactile-btn h-10 sm:h-11 [@media(max-height:500px)]:h-8.5 px-4 sm:px-6 [@media(max-height:500px)]:px-3.5 font-display font-extrabold italic text-xs sm:text-sm [@media(max-height:500px)]:text-[11px] tracking-wide whitespace-nowrap shrink-0 cursor-pointer ${
+                view.canCallChaos
+                  ? 'btn-call-chaos'
+                  : 'btn-call-chaos-disabled cursor-not-allowed'
+              }`}
+            >
+              CALL CHAOS!
+            </button>
+
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.select();
+                  setShowEmotes((v) => !v);
+                }}
+                aria-label="Send emote"
+                className="tactile-btn h-10 w-10 sm:h-11 sm:w-11 [@media(max-height:500px)]:h-8.5 [@media(max-height:500px)]:w-8.5 rounded-full bg-gradient-to-b from-[#A855F7] to-[#581C87] border-2 border-[#E9D5FF] shadow-[0_4px_0_#120821] flex items-center justify-center text-white cursor-pointer"
+              >
+                <Smile className="w-5 h-5 [@media(max-height:500px)]:w-4 [@media(max-height:500px)]:h-4" />
+              </button>
+              {showEmotes && (
+                <div className="absolute bottom-13 right-0 p-2.5 rounded-2xl bg-[#16092B] border-2 border-[#A855F7] shadow-2xl grid grid-cols-2 gap-2 w-44 z-40 animate-modal-pop">
+                  {QUICK_EMOTES.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => {
+                        sound.select();
+                        onSendEmote(e.id);
+                        setShowEmotes(false);
+                      }}
+                      className="tactile-btn h-10 px-2 rounded-xl bg-[#2E1065] text-xs font-display font-bold text-white hover:bg-[#FFD426] hover:text-[#16092B] cursor-pointer"
+                    >
+                      {e.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </footer>

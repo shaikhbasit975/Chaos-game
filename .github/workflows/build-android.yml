@@ -49,6 +49,92 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Generate Android App Launcher Icons
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          fi
+          ICON_SRC="public/pwa-512x512.png"
+          MASK_SRC="public/pwa-maskable-512x512.png"
+          RES_DIR="android/app/src/main/res"
+          declare -A SIZES=(
+            ["mdpi"]=48
+            ["hdpi"]=72
+            ["xhdpi"]=96
+            ["xxhdpi"]=144
+            ["xxxhdpi"]=192
+          )
+          declare -A FG_SIZES=(
+            ["mdpi"]=108
+            ["hdpi"]=162
+            ["xhdpi"]=216
+            ["xxhdpi"]=324
+            ["xxxhdpi"]=432
+          )
+          for DENSITY in "${!SIZES[@]}"; do
+            SZ="${SIZES[$DENSITY]}"
+            FSZ="${FG_SIZES[$DENSITY]}"
+            DIR="$RES_DIR/mipmap-$DENSITY"
+            mkdir -p "$DIR"
+            convert "$ICON_SRC" -resize "${SZ}x${SZ}!" "$DIR/ic_launcher.png"
+            convert "$ICON_SRC" -resize "${SZ}x${SZ}!" "$DIR/ic_launcher_round.png"
+            convert "$MASK_SRC" -resize "${FSZ}x${FSZ}!" "$DIR/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES_DIR/values"
+          cat <<'XML' > "$RES_DIR/values/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#120624</color>
+          </resources>
+          XML
+          echo "Generated Chaos Cards launcher icons for all Android densities."
+
+      - name: Configure Landscape-Only & Sticky Immersive Fullscreen
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android:screenOrientation" "$MANIFEST"; then
+            sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
+          fi
+          MAIN_ACT="android/app/src/main/java/com/chaoscards/game/MainActivity.java"
+          cat <<'JAVA' > "$MAIN_ACT"
+          package com.chaoscards.game;
+
+          import android.os.Bundle;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              private void hideSystemBars() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (controller != null) {
+                      controller.setSystemBarsBehavior(
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                      );
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                  }
+              }
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  hideSystemBars();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      hideSystemBars();
+                  }
+              }
+          }
+          JAVA
+          echo "Configured sensorLandscape + sticky immersive fullscreen bars."
+
       - name: Build Debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon

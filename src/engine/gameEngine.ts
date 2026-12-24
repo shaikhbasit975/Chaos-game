@@ -662,8 +662,8 @@ function executeImmediateAttack(
     dealToPlayer(state, target, count);
     if (source) source.stats.cardsForcedOnOthers += count;
     target.stats.timesBetrayed += 1;
-    emitEvent(state, attack.kind === 'inferno' ? 'inferno' : 'draw', `${target.nickname} drew ${count} cards!`, {
-      quip: pickQuip(state),
+    emitEvent(state, attack.kind === 'inferno' ? 'inferno' : 'draw', `${source ? `${source.nickname} hit ` : ''}${target.nickname} with +${count} cards!`, {
+      quip: `${target.nickname} forced to draw ${count} cards & loses turn.`,
       actorId: source?.id,
       targetId: target.id,
       now,
@@ -678,8 +678,8 @@ function executeImmediateAttack(
   if (attack.kind === 'freeze') {
     target.frozenTurns += 1;
     target.stats.timesBetrayed += 1;
-    emitEvent(state, 'freeze', `${target.nickname} is frozen for 1 turn!`, {
-      quip: 'Cold-blooded.',
+    emitEvent(state, 'freeze', `${source ? `${source.nickname} froze ` : ''}${target.nickname}!`, {
+      quip: `${target.nickname} is frozen solid & skips their next turn.`,
       actorId: source?.id,
       targetId: target.id,
       now,
@@ -699,7 +699,7 @@ function executeImmediateAttack(
       target.stats.timesBetrayed += 1;
       updatePeakHand(source);
       emitEvent(state, 'steal', `${source.nickname} stole a card from ${target.nickname}!`, {
-        quip: 'Clean robbery.',
+        quip: `1 random card snatched from ${target.nickname}'s hand.`,
         actorId: source.id,
         targetId: target.id,
         now,
@@ -720,7 +720,7 @@ function executeImmediateAttack(
       updatePeakHand(target);
       target.stats.timesBetrayed += 1;
       emitEvent(state, 'swap', `${source.nickname} swapped hands with ${target.nickname}!`, {
-        quip: 'Betrayal detected!',
+        quip: `${source.nickname} (${source.hand.length}) traded entire hand with ${target.nickname} (${target.hand.length}).`,
         actorId: source.id,
         targetId: target.id,
         now,
@@ -739,8 +739,8 @@ function executeImmediateAttack(
       turnsLeft: TIME_BOMB_TICKS,
     });
     target.stats.timesBetrayed += 1;
-    emitEvent(state, 'time_bomb', `Time Bomb planted on ${target.nickname}!`, {
-      quip: 'You just made an enemy.',
+    emitEvent(state, 'time_bomb', `${source ? `${source.nickname} bombed ` : ''}${target.nickname}!`, {
+      quip: `Time Bomb ticks down (${TIME_BOMB_TICKS} turns) — explodes for +4 cards!`,
       actorId: source?.id,
       targetId: target.id,
       now,
@@ -949,7 +949,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
     case 'skip': {
       const nextIdx = findNextActiveIndex(state, state.currentTurnIndex, state.direction);
       const skipped = state.players[nextIdx];
-      emitEvent(state, 'chaos_event', `${skipped.nickname} was skipped!`, {
+      emitEvent(state, 'chaos_event', `${current.nickname} skipped ${skipped.nickname}!`, {
+        quip: `${skipped.nickname} loses their turn.`,
         actorId: current.id,
         targetId: skipped.id,
         now,
@@ -962,12 +963,14 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
       state.direction = state.direction === 1 ? -1 : 1;
       if (activePlayerCount(state) === 2) {
         emitEvent(state, 'chaos_event', `${current.nickname} reversed (acts as Skip!)`, {
+          quip: 'Opponent loses their turn.',
           actorId: current.id,
           now,
         });
         advanceTurn(state, 1, now);
       } else {
         emitEvent(state, 'chaos_event', `Direction flipped by ${current.nickname}!`, {
+          quip: state.direction === 1 ? 'Turn order is now Clockwise.' : 'Turn order is now Counter-Clockwise.',
           actorId: current.id,
           now,
         });
@@ -984,7 +987,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
         amount *= 2;
         state.doubleTroubleActive = false;
       }
-      emitEvent(state, 'draw', `${current.nickname} played Draw Two!`, {
+      emitEvent(state, 'draw', `${current.nickname} hit ${victim.nickname} with Draw +${amount}!`, {
+        quip: `${victim.nickname} must draw ${amount} cards unless blocked or stacked.`,
         actorId: current.id,
         targetId: victim.id,
         now,
@@ -1023,8 +1027,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
         amount *= 2;
         state.doubleTroubleActive = false;
       }
-      emitEvent(state, 'inferno', `${current.nickname} unleashed INFERNO (+${amount})!`, {
-        quip: 'Revenge unlocked.',
+      emitEvent(state, 'inferno', `${current.nickname} unleashed INFERNO (+${amount}) on ${victim.nickname}!`, {
+        quip: `${victim.nickname} takes +${amount} cards unless Shielded, Mirrored, or Stacked!`,
         actorId: current.id,
         targetId: victim.id,
         now,
@@ -1117,6 +1121,7 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
       // Played proactively: grants one Ghost-like shield charge
       current.ghostProtected = true;
       emitEvent(state, 'shield', `${current.nickname} armed a Shield!`, {
+        quip: 'Blocks the next incoming attack automatically.',
         actorId: current.id,
         now,
       });
@@ -1125,6 +1130,7 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
 
     case 'mirror':
       emitEvent(state, 'mirror', `${current.nickname} flashed a Mirror`, {
+        quip: 'Keep Mirror in hand to bounce attacks right back!',
         actorId: current.id,
         now,
       });
@@ -1155,7 +1161,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
 
     case 'ghost':
       current.ghostProtected = true;
-      emitEvent(state, 'ghost', `${current.nickname} turned Ghost until next turn!`, {
+      emitEvent(state, 'ghost', `${current.nickname} turned Ghost!`, {
+        quip: 'Untargetable & immune to attacks until next turn.',
         actorId: current.id,
         now,
       });
@@ -1211,8 +1218,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
       }
       current.stats.cardsStolen += grabbed;
       updatePeakHand(current);
-      emitEvent(state, 'magnet', `${current.nickname} magnetized ${grabbed} cards!`, {
-        quip: 'You just made an enemy.',
+      emitEvent(state, 'magnet', `${current.nickname} magnetized ${grabbed} card${grabbed === 1 ? '' : 's'}!`, {
+        quip: grabbed > 0 ? 'Pulled 1 random card from every unprotected opponent.' : 'Opponents were protected or empty!',
         actorId: current.id,
         now,
       });
@@ -1228,7 +1235,8 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
     case 'dictator':
       if (target) {
         const nextIdx = getPlayerIndex(state, target.id);
-        emitEvent(state, 'chaos_event', `Dictator! ${current.nickname} forced ${target.nickname} next`, {
+        emitEvent(state, 'chaos_event', `Dictator! ${current.nickname} commanded ${target.nickname}!`, {
+          quip: `${target.nickname} is forced to take the very next turn.`,
           actorId: current.id,
           targetId: target.id,
           now,
@@ -1248,7 +1256,7 @@ export function playCard(inputState: GameSnapshot, params: PlayCardParams): Engi
       const majorEvents: ChaosEventType[] = ['card_rain', 'hand_tornado', 'double_trouble', 'color_lock', 'reverse_reality'];
       const picked = majorEvents[Math.floor(nextRng(state) * majorEvents.length)];
       emitEvent(state, 'chaos_king', `${current.nickname} summoned CHAOS KING!`, {
-        quip: 'Absolute chaos!',
+        quip: 'Unleashed a major table-wide chaos effect on everyone!',
         actorId: current.id,
         now,
       });
@@ -1309,8 +1317,8 @@ export function respondToAttack(
     state.discardPile.push(card);
     target.stats.attacksBlocked += 1;
     target.stats.powerCardsUsed += 1;
-    emitEvent(state, 'shield', `${target.nickname} blocked the attack with Shield!`, {
-      quip: 'Not today!',
+    emitEvent(state, 'shield', `${target.nickname} blocked ${getPlayer(state, pending.sourcePlayerId)?.nickname ?? 'attack'} with Shield!`, {
+      quip: 'Incoming attack canceled completely — zero cards drawn.',
       actorId: target.id,
       targetId: pending.sourcePlayerId,
       now,
@@ -1326,8 +1334,8 @@ export function respondToAttack(
     state.discardPile.push(card);
     target.stats.attacksBlocked += 1;
     target.stats.powerCardsUsed += 1;
-    emitEvent(state, 'ghost', `${target.nickname} vanished like a Ghost!`, {
-      quip: 'Not today!',
+    emitEvent(state, 'ghost', `${target.nickname} dodged with Ghost!`, {
+      quip: 'Phased right through the attack — zero damage taken.',
       actorId: target.id,
       targetId: pending.sourcePlayerId,
       now,
@@ -1354,8 +1362,8 @@ export function respondToAttack(
       targetPlayerId: pending.sourcePlayerId,
       reflectionDepth: pending.reflectionDepth + 1,
     };
-    emitEvent(state, 'mirror', `${target.nickname} mirrored the attack right back!`, {
-      quip: 'Revenge unlocked.',
+    emitEvent(state, 'mirror', `${target.nickname} reflected attack back to ${getPlayer(state, reflected.targetPlayerId)?.nickname ?? 'attacker'}!`, {
+      quip: 'Mirror bounced the full attack right back to its sender!',
       actorId: target.id,
       targetId: reflected.targetPlayerId,
       now,
@@ -1395,8 +1403,8 @@ export function respondToAttack(
       canMirror: true,
       canGhost: true,
     };
-    emitEvent(state, card.kind === 'inferno' ? 'inferno' : 'draw', `${target.nickname} stacked to +${stackedAttack.drawCount}!`, {
-      quip: 'You just made an enemy.',
+    emitEvent(state, card.kind === 'inferno' ? 'inferno' : 'draw', `${target.nickname} stacked +${stackedAttack.drawCount} onto ${nextVictim.nickname}!`, {
+      quip: `Attack snowballed to +${stackedAttack.drawCount} cards!`,
       actorId: target.id,
       targetId: nextVictim.id,
       now,

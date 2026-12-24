@@ -1,3 +1,14 @@
+export type AvatarPowerEffect =
+  | 'freeze'
+  | 'fire'
+  | 'shield'
+  | 'ghost'
+  | 'bomb'
+  | 'lime'
+  | 'purple'
+  | 'gold'
+  | 'skip';
+
 interface CharacterAvatarProps {
   avatarId: string;
   color?: string;
@@ -8,6 +19,8 @@ interface CharacterAvatarProps {
   bombTicks?: number;
   activeTurn?: boolean;
   isCrown?: boolean;
+  /** Live transient power effect glowing directly on this player's portrait */
+  powerEffect?: AvatarPowerEffect | null;
   /** Optional circular countdown timer progress (0–100) rendered directly around the profile ring */
   timerPct?: number;
   /** Optional remaining seconds badge displayed on the timer ring */
@@ -29,6 +42,66 @@ const AVATAR_IMAGE_MAP: Record<string, string> = {
   disco_bomb: '/assets/avatars/bomb.jpg',
 };
 
+const POWER_AVATAR_STYLE: Record<
+  AvatarPowerEffect,
+  { border: string; glow: string; overlay: string }
+> = {
+  freeze: {
+    border: '#7DD3FC',
+    glow: '0 0 22px rgba(56, 189, 248, 0.92), inset 0 0 18px rgba(186, 230, 253, 0.65)',
+    overlay:
+      'linear-gradient(135deg, rgba(186,230,253,0.68) 0%, rgba(56,189,248,0.42) 48%, rgba(2,132,199,0.58) 100%)',
+  },
+  fire: {
+    border: '#FF8A65',
+    glow: '0 0 22px rgba(255, 87, 34, 0.9), inset 0 0 16px rgba(255, 138, 101, 0.5)',
+    overlay:
+      'radial-gradient(circle at 50% 85%, rgba(255,140,0,0.58) 0%, rgba(220,38,38,0.28) 60%, transparent 100%)',
+  },
+  shield: {
+    border: '#67E8F9',
+    glow: '0 0 22px rgba(56, 189, 248, 0.88), inset 0 0 14px rgba(186, 230, 253, 0.45)',
+    overlay:
+      'radial-gradient(circle at 35% 28%, rgba(186,230,253,0.55) 0%, rgba(14,165,233,0.22) 65%, transparent 100%)',
+  },
+  ghost: {
+    border: '#DDD6FE',
+    glow: '0 0 22px rgba(167, 139, 250, 0.85)',
+    overlay:
+      'linear-gradient(180deg, rgba(237,233,254,0.35) 0%, rgba(109,40,217,0.38) 100%)',
+  },
+  bomb: {
+    border: '#FF477E',
+    glow: '0 0 24px rgba(255, 71, 126, 0.95)',
+    overlay:
+      'radial-gradient(circle, rgba(255,71,126,0.48) 0%, rgba(153,27,27,0.32) 70%, transparent 100%)',
+  },
+  lime: {
+    border: '#D6FF43',
+    glow: '0 0 22px rgba(214, 255, 67, 0.82)',
+    overlay:
+      'radial-gradient(circle, rgba(214,255,67,0.34) 0%, rgba(101,163,13,0.25) 70%, transparent 100%)',
+  },
+  purple: {
+    border: '#D8B4FE',
+    glow: '0 0 22px rgba(168, 85, 247, 0.9)',
+    overlay:
+      'radial-gradient(circle, rgba(216,180,254,0.35) 0%, rgba(126,34,206,0.35) 75%, transparent 100%)',
+  },
+  gold: {
+    border: '#FFF176',
+    glow: '0 0 24px rgba(255, 212, 38, 0.92)',
+    overlay:
+      'radial-gradient(circle, rgba(255,241,118,0.38) 0%, rgba(245,158,11,0.26) 72%, transparent 100%)',
+  },
+  skip: {
+    border: '#FDE047',
+    glow: '0 0 20px rgba(250, 204, 21, 0.82)',
+    overlay:
+      'linear-gradient(135deg, rgba(253,224,71,0.32) 0%, rgba(180,83,9,0.26) 100%)',
+  },
+};
+
 export function CharacterAvatar({
   avatarId,
   color = '#8B5CF6',
@@ -39,6 +112,7 @@ export function CharacterAvatar({
   bombTicks,
   activeTurn = false,
   isCrown = false,
+  powerEffect = null,
   timerPct,
   remainingSec,
 }: CharacterAvatarProps) {
@@ -51,6 +125,14 @@ export function CharacterAvatar({
   const circumference = 2 * Math.PI * r;
   const dashOffset = circumference * (1 - clampedPct / 100);
   const ringColor = clampedPct < 28 ? '#FF477E' : clampedPct < 55 ? '#FF8736' : '#FFD426';
+
+  const isFrozenVisual = frozen || powerEffect === 'freeze';
+  const isGhostVisual = ghost || powerEffect === 'ghost';
+  const activePower = isFrozenVisual
+    ? POWER_AVATAR_STYLE.freeze
+    : powerEffect
+      ? POWER_AVATAR_STYLE[powerEffect]
+      : null;
 
   return (
     <div
@@ -90,30 +172,57 @@ export function CharacterAvatar({
       )}
 
       <div
-        className="rounded-full flex items-center justify-center overflow-hidden border-[2.5px]"
+        className={`relative rounded-full flex items-center justify-center overflow-hidden border-[2.5px] transition-all duration-300 ${
+          isFrozenVisual ? 'animate-seat-freeze' : powerEffect === 'fire' || powerEffect === 'bomb' ? 'animate-seat-ember' : ''
+        }`}
         style={{
           width: size,
           height: size,
-          borderColor: activeTurn ? '#FFD426' : '#F3E8FF',
+          borderColor: activePower ? activePower.border : activeTurn ? '#FFD426' : '#F3E8FF',
           background: `radial-gradient(circle at 35% 28%, ${color}77 0%, #1E0F3B 72%, #130826 100%)`,
-          boxShadow: activeTurn
-            ? '0 0 16px rgba(255, 212, 38, 0.65)'
-            : '0 3px 0 #120821, 0 0 10px rgba(139, 92, 246, 0.35)',
-          opacity: ghost ? 0.68 : 1,
+          boxShadow: activePower
+            ? activePower.glow
+            : activeTurn
+              ? '0 0 16px rgba(255, 212, 38, 0.65)'
+              : '0 3px 0 #120821, 0 0 10px rgba(139, 92, 246, 0.35)',
+          opacity: isGhostVisual ? 0.62 : 1,
         }}
       >
         <img
           src={src}
           alt={avatarId}
           className="w-full h-full object-contain object-center select-none pointer-events-none"
+          style={isFrozenVisual ? { filter: 'saturate(0.35) brightness(1.18) hue-rotate(172deg)' } : undefined}
           draggable={false}
         />
 
-        {frozen && (
+        {/* Elemental power tint directly over the portrait */}
+        {activePower && (
           <div
-            className="absolute inset-0 bg-[#38BDF8]/35 border-2 border-[#7DD3FC] rounded-full pointer-events-none"
+            className="absolute inset-0 rounded-full pointer-events-none"
+            style={{ background: activePower.overlay }}
             aria-hidden="true"
           />
+        )}
+
+        {/* Crystalline ice shatter facets when frozen */}
+        {isFrozenVisual && (
+          <svg
+            viewBox="0 0 64 64"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 18 L28 30 L22 46 M46 10 L36 28 L52 38 M32 6 L32 22 M10 38 L22 36"
+              stroke="rgba(224,242,254,0.9)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <polygon points="10,12 18,16 14,24" fill="rgba(224,242,254,0.5)" />
+            <polygon points="54,22 48,28 56,34" fill="rgba(186,230,253,0.48)" />
+            <polygon points="24,52 34,48 30,58" fill="rgba(224,242,254,0.45)" />
+          </svg>
         )}
       </div>
 
@@ -140,14 +249,14 @@ export function CharacterAvatar({
         </span>
       )}
 
-      {ghost && (
-        <span className="absolute -bottom-1 left-0 z-20 text-[8px] font-extrabold font-mono bg-[#16092B] text-[#FFD426] px-1 rounded-full border border-[#FFD426]">
+      {isGhostVisual && !isFrozenVisual && (
+        <span className="absolute -bottom-1 left-0 z-20 text-[8px] font-extrabold font-mono bg-[#16092B] text-[#DDD6FE] px-1 rounded-full border border-[#A78BFA]">
           GHOST
         </span>
       )}
 
       {bombTicks !== undefined && bombTicks > 0 && (
-        <span className="absolute -top-1 -right-1 z-20 text-[9px] font-extrabold font-mono bg-[#FF477E] text-white px-1.5 rounded-full border border-white">
+        <span className="absolute -top-1 -right-1 z-20 text-[9px] font-extrabold font-mono bg-[#FF477E] text-white px-1.5 rounded-full border border-white animate-pulse">
           B{bombTicks}
         </span>
       )}

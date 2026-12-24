@@ -44,6 +44,28 @@ import { ProfileScreen } from './screens/ProfileScreen';
 import { CollectionScreen } from './screens/CollectionScreen';
 import { HowToPlayScreen } from './screens/HowToPlayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { OrientationGuard } from './components/OrientationGuard';
+
+function enterImmersiveLandscape(): void {
+  try {
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    if (!document.fullscreenElement) {
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen().catch(() => {});
+      }
+    }
+    const orient = screen.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    };
+    orient?.lock?.('landscape').catch(() => {});
+  } catch {
+    // Ignore unsupported fullscreen/orientation APIs
+  }
+}
 
 type Screen =
   | 'splash'
@@ -66,6 +88,7 @@ export default function App() {
   const [cosmetics, setCosmetics] = useState(() => storage.loadCosmetics());
 
   const [screen, setScreen] = useState<Screen>('splash');
+  const [returnToSettings, setReturnToSettings] = useState(false);
   const [netError, setNetError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
 
@@ -220,9 +243,9 @@ export default function App() {
     const MAX_BOT_DELAY_MS = 5000;
     const rawDelay =
       localGame.settings.mode === 'speed'
-        ? 1400 + Math.floor(Math.random() * 800)
-        : 2200 + Math.floor(Math.random() * 1600);
-    const delay = Math.min(MAX_BOT_DELAY_MS, Math.max(1200, rawDelay));
+        ? 1600 + Math.floor(Math.random() * 1000)
+        : 2600 + Math.floor(Math.random() * 1800);
+    const delay = Math.min(MAX_BOT_DELAY_MS, Math.max(1500, rawDelay));
     const timer = window.setTimeout(() => {
       setLocalGame((prev) => {
         if (!prev || prev.phase !== 'playing') return prev;
@@ -384,6 +407,7 @@ export default function App() {
       });
       setLocalGame(match);
       sound.shuffle();
+      enterImmersiveLandscape();
       setScreen('arena');
     },
     [localSelfId, profile],
@@ -615,169 +639,213 @@ export default function App() {
     setCosmetics(storage.loadCosmetics());
   };
 
-  if (screen === 'splash') {
-    return <SplashScreen onDone={() => setScreen((s) => (s === 'splash' ? 'home' : s))} />;
-  }
+  const content = (() => {
+    if (screen === 'splash') {
+      return <SplashScreen onDone={() => setScreen((s) => (s === 'splash' ? 'home' : s))} />;
+    }
 
-  if (screen === 'arena' && activeView) {
-    return (
-      <ArenaScreen
-        view={activeView}
-        arenaTheme={cosmetics.arenaTheme}
-        cardBack={cosmetics.cardBack}
-        settings={settings}
-        recentEmotes={recentEmotes}
-        onPlayCard={handlePlayCard}
-        onDrawCard={handleDrawCard}
-        onPassAfterDraw={handlePassAfterDraw}
-        onRespondAttack={handleRespondAttack}
-        onCallChaos={handleCallChaos}
-        onCatchChaos={handleCatchChaos}
-        onSendEmote={handleSendEmote}
-        onToggleMute={() =>
-          updateSettings({ ...settings, sfxVolume: settings.sfxVolume > 0 ? 0 : 0.65 })
-        }
-        onExit={handleLeaveToHome}
-      />
-    );
-  }
+    if (screen === 'arena' && activeView) {
+      return (
+        <ArenaScreen
+          view={activeView}
+          arenaTheme={cosmetics.arenaTheme}
+          cardBack={cosmetics.cardBack}
+          settings={settings}
+          recentEmotes={recentEmotes}
+          onPlayCard={handlePlayCard}
+          onDrawCard={handleDrawCard}
+          onPassAfterDraw={handlePassAfterDraw}
+          onRespondAttack={handleRespondAttack}
+          onCallChaos={handleCallChaos}
+          onCatchChaos={handleCatchChaos}
+          onSendEmote={handleSendEmote}
+          onToggleMute={() =>
+            updateSettings({ ...settings, sfxVolume: settings.sfxVolume > 0 ? 0 : 0.65 })
+          }
+          onExit={handleLeaveToHome}
+        />
+      );
+    }
 
-  if (screen === 'results' && activeView) {
-    const hostPlayer = lobby?.players.find((p) => p.isHost);
-    return (
-      <ResultsScreen
-        view={activeView}
-        arenaTheme={cosmetics.arenaTheme}
-        xpEarned={lastXpEarned}
-        isMultiplayer={isMultiplayer}
-        isHost={!isMultiplayer || hostPlayer?.id === mpSelfId}
-        onPlayAgain={handleRematch}
-        onReturnHome={handleLeaveToHome}
-      />
-    );
-  }
+    if (screen === 'results' && activeView) {
+      const hostPlayer = lobby?.players.find((p) => p.isHost);
+      return (
+        <ResultsScreen
+          view={activeView}
+          arenaTheme={cosmetics.arenaTheme}
+          xpEarned={lastXpEarned}
+          isMultiplayer={isMultiplayer}
+          isHost={!isMultiplayer || hostPlayer?.id === mpSelfId}
+          onPlayAgain={handleRematch}
+          onReturnHome={handleLeaveToHome}
+        />
+      );
+    }
 
-  if (screen === 'lobby' && lobby) {
-    return (
-      <LobbyScreen
-        arenaTheme={cosmetics.arenaTheme}
-        lobby={lobby}
-        selfId={mpSelfId}
-        recentEmotes={recentEmotes}
-        error={netError}
-        onLeave={handleLeaveToHome}
-        onToggleReady={(ready) => wsClient.send({ type: 'set_ready', ready })}
-        onStart={() => wsClient.send({ type: 'start_match' })}
-        onAddBot={() => wsClient.send({ type: 'add_bot' })}
-        onRemoveBot={(botId) => wsClient.send({ type: 'remove_bot', botId })}
-        onKickPlayer={(targetPlayerId) => wsClient.send({ type: 'kick_player', targetPlayerId })}
-        onToggleTeam={(targetPlayerId) => wsClient.send({ type: 'toggle_team', targetPlayerId })}
-        onSendEmote={handleSendEmote}
-      />
-    );
-  }
+    if (screen === 'lobby' && lobby) {
+      return (
+        <LobbyScreen
+          arenaTheme={cosmetics.arenaTheme}
+          lobby={lobby}
+          selfId={mpSelfId}
+          recentEmotes={recentEmotes}
+          error={netError}
+          onLeave={handleLeaveToHome}
+          onToggleReady={(ready) => wsClient.send({ type: 'set_ready', ready })}
+          onStart={() => {
+            enterImmersiveLandscape();
+            wsClient.send({ type: 'start_match' });
+          }}
+          onAddBot={() => wsClient.send({ type: 'add_bot' })}
+          onRemoveBot={(botId) => wsClient.send({ type: 'remove_bot', botId })}
+          onKickPlayer={(targetPlayerId) => wsClient.send({ type: 'kick_player', targetPlayerId })}
+          onToggleTeam={(targetPlayerId) => wsClient.send({ type: 'toggle_team', targetPlayerId })}
+          onSendEmote={handleSendEmote}
+        />
+      );
+    }
 
-  if (screen === 'create') {
-    return (
-      <CreateRoomScreen
-        arenaTheme={cosmetics.arenaTheme}
-        isConnecting={isConnecting}
-        error={netError}
-        onBack={() => {
-          setNetError(null);
-          setScreen('home');
-        }}
-        onConfirm={handleCreateRoom}
-      />
-    );
-  }
+    if (screen === 'create') {
+      return (
+        <CreateRoomScreen
+          arenaTheme={cosmetics.arenaTheme}
+          isConnecting={isConnecting}
+          error={netError}
+          onBack={() => {
+            setNetError(null);
+            setScreen('home');
+          }}
+          onConfirm={handleCreateRoom}
+        />
+      );
+    }
 
-  if (screen === 'bot_setup') {
-    return (
-      <CreateRoomScreen
-        arenaTheme={cosmetics.arenaTheme}
-        isOfflineBotMode
-        onBack={() => setScreen('home')}
-        onConfirm={startOfflineBotMatch}
-      />
-    );
-  }
+    if (screen === 'bot_setup') {
+      return (
+        <CreateRoomScreen
+          arenaTheme={cosmetics.arenaTheme}
+          isOfflineBotMode
+          onBack={() => setScreen('home')}
+          onConfirm={startOfflineBotMatch}
+        />
+      );
+    }
 
-  if (screen === 'join') {
-    return (
-      <JoinRoomScreen
-        arenaTheme={cosmetics.arenaTheme}
-        initialCode={initialJoinCode}
-        isConnecting={isConnecting}
-        error={netError}
-        onBack={() => {
-          setNetError(null);
-          setScreen('home');
-        }}
-        onJoin={handleJoinRoom}
-      />
-    );
-  }
+    if (screen === 'join') {
+      return (
+        <JoinRoomScreen
+          arenaTheme={cosmetics.arenaTheme}
+          initialCode={initialJoinCode}
+          isConnecting={isConnecting}
+          error={netError}
+          onBack={() => {
+            setNetError(null);
+            setScreen('home');
+          }}
+          onJoin={handleJoinRoom}
+        />
+      );
+    }
 
-  if (screen === 'profile') {
+    if (screen === 'profile') {
+      return (
+        <ProfileScreen
+          arenaTheme={cosmetics.arenaTheme}
+          profile={profile}
+          stats={stats}
+          onUpdateProfile={updateProfile}
+          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
+        />
+      );
+    }
+
+    if (screen === 'collection') {
+      return (
+        <CollectionScreen
+          arenaTheme={cosmetics.arenaTheme}
+          cardBack={cosmetics.cardBack}
+          onSelectArena={updateArena}
+          onSelectCardBack={updateCardBack}
+          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
+        />
+      );
+    }
+
+    if (screen === 'howto') {
+      return (
+        <HowToPlayScreen
+          arenaTheme={cosmetics.arenaTheme}
+          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
+        />
+      );
+    }
+
+    if (screen === 'settings') {
+      return (
+        <SettingsScreen
+          arenaTheme={cosmetics.arenaTheme}
+          settings={settings}
+          onUpdate={updateSettings}
+          onResetAll={handleResetAll}
+          onGoHome={() => {
+            setReturnToSettings(false);
+            setScreen('home');
+          }}
+          onOpenStats={() => {
+            setReturnToSettings(true);
+            setScreen('profile');
+          }}
+          onOpenProfile={() => {
+            setReturnToSettings(true);
+            setScreen('profile');
+          }}
+          onOpenHowToPlay={() => {
+            setReturnToSettings(true);
+            setScreen('howto');
+          }}
+          onOpenCollection={() => {
+            setReturnToSettings(true);
+            setScreen('collection');
+          }}
+          onBack={() => {
+            setReturnToSettings(false);
+            setScreen('home');
+          }}
+        />
+      );
+    }
+
     return (
-      <ProfileScreen
-        arenaTheme={cosmetics.arenaTheme}
+      <HomeScreen
         profile={profile}
-        stats={stats}
-        onUpdateProfile={updateProfile}
-        onBack={() => setScreen('home')}
-      />
-    );
-  }
-
-  if (screen === 'collection') {
-    return (
-      <CollectionScreen
+        xp={stats.xp}
         arenaTheme={cosmetics.arenaTheme}
         cardBack={cosmetics.cardBack}
-        onSelectArena={updateArena}
-        onSelectCardBack={updateCardBack}
-        onBack={() => setScreen('home')}
+        onCreateRoom={() => {
+          setNetError(null);
+          setScreen('create');
+        }}
+        onJoinRoom={() => {
+          setNetError(null);
+          setScreen('join');
+        }}
+        onPlayBots={() => setScreen('bot_setup')}
+        onOpenProfile={() => {
+          setReturnToSettings(false);
+          setScreen('profile');
+        }}
+        onOpenSettings={() => {
+          setReturnToSettings(false);
+          setScreen('settings');
+        }}
       />
     );
-  }
-
-  if (screen === 'howto') {
-    return <HowToPlayScreen arenaTheme={cosmetics.arenaTheme} onBack={() => setScreen('home')} />;
-  }
-
-  if (screen === 'settings') {
-    return (
-      <SettingsScreen
-        arenaTheme={cosmetics.arenaTheme}
-        settings={settings}
-        onUpdate={updateSettings}
-        onResetAll={handleResetAll}
-        onBack={() => setScreen('home')}
-      />
-    );
-  }
+  })();
 
   return (
-    <HomeScreen
-      profile={profile}
-      xp={stats.xp}
-      arenaTheme={cosmetics.arenaTheme}
-      cardBack={cosmetics.cardBack}
-      onCreateRoom={() => {
-        setNetError(null);
-        setScreen('create');
-      }}
-      onJoinRoom={() => {
-        setNetError(null);
-        setScreen('join');
-      }}
-      onPlayBots={() => setScreen('bot_setup')}
-      onOpenProfile={() => setScreen('profile')}
-      onOpenCollection={() => setScreen('collection')}
-      onOpenHowToPlay={() => setScreen('howto')}
-      onOpenSettings={() => setScreen('settings')}
-    />
+    <>
+      {content}
+      <OrientationGuard />
+    </>
   );
 }
