@@ -1,0 +1,6 @@
+{
+  "name": "Chaos Cards",
+  "description": "Play Smart. Trust Nobody. A fast, rebellious multiplayer party card game with strategic power cards, local WebSocket rooms, QR joining, and offline bot battles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,11 +1,36 @@
-<div align="center">
+# Chaos Cards
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Play Smart. Trust Nobody.**
 
-  <h1>Built with AI Studio</h2>
+Chaos Cards is a competitive multiplayer party card game featuring a balanced 120-card deck, 13 strategic power cards, reaction windows (Shield, Mirror, Ghost, attack stacking), random chaos events, real-time WebSocket rooms with QR joining, and zero-latency offline bot battles.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Runtime Note & Platform Scope
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+This workspace runs a full-stack **React 19 + TypeScript + Tailwind CSS + Express + WebSocket (`ws`)** web application on port `3000`. All core game systems requested in the brief are implemented directly here:
 
-</div>
+- Deterministic, host-authoritative card engine (`src/engine/gameEngine.ts`) shared identically between offline Bot Battles and live multiplayer WebSocket rooms.
+- Real WebSocket multiplayer server (`server.ts`) with room codes, optional private PINs, QR code join links (`qrcode`), session-token reconnection, duplicate action prevention, and strict hidden-hand privacy.
+- **Platform Limitation:** Because this is a web/Node.js runtime rather than a native Android/iOS Flutter build, native mDNS/DNS-SD zero-config LAN discovery and Android mobile-hotspot AP APIs are not available directly in browsers. Players join via the live Open Tables list, QR join URL, Room Code, or manual local Host IP/URL fallback.
+
+## Scripts
+
+- `npm run dev` — Starts the Express + WebSocket + Vite dev server on port `3000`.
+- `npm run build` — Builds the production client bundle into `dist/`.
+- `npm run start` — Serves the production app and WebSocket server.
+- `npm run lint` — Runs TypeScript checking (`tsc --noEmit`).
+- `npm test` — Runs automated unit & full-match simulation tests (`node:test` via `tsx`).
+
+## Game Rules Overview
+
+- **120-card Deck** (`src/engine/deckConfig.ts`): 76 number cards (Fire/Red, Ice/Blue, Toxic/Green, Electric/Yellow), 24 basic action cards (Skip, Reverse, Draw Two, Wild, Inferno), and 20 advanced power cards.
+- **13 Power Cards**: Freeze, Steal, Swap, Shield, Mirror (with reflection depth guard), Time Bomb (3-turn fuse → +4 cards), Ghost, Roulette, Magnet, Equalizer, Dictator, Tornado, and Chaos King.
+- **Chaos Call**: Smash **CHAOS!** when down to 1 card. Opponents can catch you for a +2 penalty.
+- **Modes**: Classic Chaos, Extreme Chaos, Speed Rush (5s turns), Team Battle (2v2/3v3/4v4), and offline Bot Battle (Easy/Medium/Hard).
+
+## Assets & Audio
+
+All avatar artwork, playing card icons, logo lockup, and Web Audio sound effects are original assets created for this project. Arena textures and the Chaos Crown card back were generated directly in this workspace.
+
+## Testing
+
+Automated tests verify deck balance, legal plays, 2-player Reverse-as-Skip, Shield/Mirror reflection loops, Time Bomb countdowns, Chaos Call/Catch, duplicate action rejection, hidden hand privacy, discard reshuffling, Team Battle victory rules, and full simulated matches across 2, 4, and 8 players. Physical multi-device LAN/hotspot testing has not been performed in this sandbox.
