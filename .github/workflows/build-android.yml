@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     name: Build Chaos Cards Android (APK + AAB)
@@ -72,16 +75,39 @@ jobs:
             ./gradlew bundleRelease --no-daemon
           fi
 
+      - name: Prepare release files
+        run: |
+          mkdir -p release-files
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-files/chaos-cards-v1.0.${{ github.run_number }}.apk
+          AAB_PATH=$(ls android/app/build/outputs/bundle/release/*.aab | head -n 1)
+          cp "$AAB_PATH" release-files/chaos-cards-v1.0.${{ github.run_number }}.aab
+          ls -lh release-files/
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: chaos-cards-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: release-files/*.apk
           retention-days: 30
 
       - name: Upload AAB Artifact
         uses: actions/upload-artifact@v4
         with:
           name: chaos-cards-aab
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: release-files/*.aab
           retention-days: 30
+
+      - name: Publish APK & AAB to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Chaos Cards v1.0.${{ github.run_number }}
+          body: |
+            Automated Android build of **Chaos Cards**.
+            - **APK** (`.apk`): Install directly on Android phone/tablet.
+            - **AAB** (`.aab`): Google Play Store bundle.
+          make_latest: true
+          generate_release_notes: false
+          files: |
+            release-files/*.apk
+            release-files/*.aab

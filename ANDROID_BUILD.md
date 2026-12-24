@@ -7,9 +7,9 @@ This project is built as a **React + TypeScript + Vite** app with **Capacitor** 
 1. Unzip this project and upload/push all files (including `.github/workflows/build-android.yml`) to a **GitHub** repository (`main` or `master` branch).
 2. Open your repository on GitHub and click the **Actions** tab.
 3. Wait for **Build Android APK & AAB** to finish (or click **Run workflow** manually).
-4. Scroll to **Artifacts** and download:
-   - `chaos-cards-apk` → `app-debug.apk` (install directly on Android phone/tablet)
-   - `chaos-cards-aab` → `app-release.aab` (Google Play Store bundle)
+4. Once finished, open either:
+   - **Releases** tab on your repo (recommended) → download `chaos-cards-v1.0.x.apk` & `chaos-cards-v1.0.x.aab` directly.
+   - **Actions → Artifacts** → download `chaos-cards-apk` and `chaos-cards-aab`.
 
 ### Optional: Signed Release AAB on GitHub
 To sign the `.aab` automatically for Google Play, add these **Repository Secrets** under **Settings → Secrets and variables → Actions**:
