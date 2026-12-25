@@ -15,12 +15,6 @@ import {
 } from '../engine/deckConfig';
 import type { ArenaThemeId, BotDifficulty, GameMode, RoomSettings } from '../engine/types';
 
-import {
-  getEnvServerUrl,
-  getSavedServerUrl,
-  isNativeRuntime,
-} from '../network/wsClient';
-
 interface CreateRoomScreenProps {
   arenaTheme: ArenaThemeId;
   initialMode?: GameMode;
@@ -28,7 +22,7 @@ interface CreateRoomScreenProps {
   isConnecting?: boolean;
   error?: string | null;
   onBack: () => void;
-  onConfirm: (settings: RoomSettings, serverUrl?: string) => void;
+  onConfirm: (settings: RoomSettings) => void;
 }
 
 const MODE_VISUALS: Record<
@@ -151,8 +145,6 @@ export function CreateRoomScreen({
     botCount: isOfflineBotMode ? 3 : 0,
     maxPlayers: 4,
   });
-  const [serverUrl, setServerUrl] = useState(() => getSavedServerUrl() || getEnvServerUrl());
-  const nativeApp = isNativeRuntime();
 
   const update = <K extends keyof RoomSettings>(key: K, val: RoomSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: val }));
@@ -197,7 +189,7 @@ export function CreateRoomScreen({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onConfirm(settings, isOfflineBotMode ? undefined : serverUrl.trim() || undefined);
+            onConfirm(settings);
           }}
           className="space-y-6"
         >
@@ -431,26 +423,10 @@ export function CreateRoomScreen({
                   />
                 )}
 
-                <div className="space-y-1.5 pt-1 border-t border-white/10">
-                  <label htmlFor="createServerUrl" className="block text-xs font-bold text-[#E9D5FF]">
-                    Server Address {nativeApp ? '(Required in APK)' : '(Optional LAN / Remote)'}
-                  </label>
-                  <input
-                    id="createServerUrl"
-                    type="text"
-                    value={serverUrl}
-                    onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder="e.g. http://192.168.1.5:3000"
-                    className="w-full h-10 px-3 rounded-xl bg-[#100821] border-2 border-[#6D28D9] font-mono text-xs text-[#34D8FF] focus:border-[#FFD426] focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-start gap-2 text-xs text-[#C4B5FD]/75">
-                  <Shield className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 text-xs text-[#C4B5FD]/85 pt-2 border-t border-white/10">
+                  <Shield className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
                   <span>
-                    {nativeApp
-                      ? 'APK has no built-in server. Enter your host PC/Wi-Fi IP or live game server URL to play multiplayer.'
-                      : 'Join via QR code, Room Code, or host address. Hidden hands stay private.'}
+                    You&apos;ll get a 4-letter Room ID. Friends on any phone just enter that ID to join your room directly.
                   </span>
                 </div>
               </div>

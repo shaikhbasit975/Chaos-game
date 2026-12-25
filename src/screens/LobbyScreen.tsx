@@ -14,7 +14,6 @@ import { CharacterAvatar } from '../components/CharacterAvatar';
 import { QrCodeBox } from '../components/QrCodeBox';
 import { MODE_META, QUICK_EMOTES } from '../engine/deckConfig';
 import type { ArenaThemeId, LobbyRoomView, QuickEmoteEvent } from '../engine/types';
-import { wsClient } from '../network/wsClient';
 
 interface LobbyScreenProps {
   arenaTheme: ArenaThemeId;
@@ -50,12 +49,17 @@ export function LobbyScreen({
   const [copied, setCopied] = useState(false);
   const self = lobby.players.find((p) => p.id === selfId);
   const isHost = Boolean(self?.isHost);
-  const joinBase = wsClient.resolveHttpBaseUrl() || window.location.origin;
-  const joinUrl = `${joinBase}/?room=${lobby.code}`;
+  const isLocalWebView =
+    typeof window !== 'undefined' &&
+    window.location.hostname === 'localhost' &&
+    !window.location.port;
+  const qrValue = isLocalWebView
+    ? lobby.code
+    : `${window.location.origin}/?room=${lobby.code}`;
 
-  const copyLink = async () => {
+  const copyRoomCode = async () => {
     try {
-      await navigator.clipboard.writeText(joinUrl);
+      await navigator.clipboard.writeText(lobby.code);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -92,7 +96,7 @@ export function LobbyScreen({
 
         <button
           type="button"
-          onClick={copyLink}
+          onClick={copyRoomCode}
           className="tactile-btn h-11 px-3.5 rounded-xl bg-gradient-to-b from-[#3B2168] to-[#1D0F38] border-2 border-[#FFD426] flex items-center gap-2 text-xs font-mono font-bold text-[#FFD426] cursor-pointer"
         >
           {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -229,14 +233,14 @@ export function LobbyScreen({
 
                 <div className="flex items-center gap-2">
                   <Wifi className="w-5 h-5 text-[#4ADE80] shrink-0" />
-                  <span className="text-xs font-bold text-white">CODE:</span>
+                  <span className="text-xs font-bold text-white whitespace-nowrap">ROOM ID:</span>
                   <span className="font-mono font-extrabold text-2xl tracking-[0.14em] text-[#FFD426]">
                     {lobby.code}
                   </span>
                   <button
                     type="button"
-                    onClick={copyLink}
-                    aria-label="Copy room link"
+                    onClick={copyRoomCode}
+                    aria-label="Copy Room ID"
                     className="tactile-btn h-10 w-10 rounded-xl bg-[#FFD426] text-[#16092B] border-2 border-[#FFF7B2] shadow-[0_3px_0_#92400E] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
@@ -250,7 +254,7 @@ export function LobbyScreen({
                 )}
               </div>
 
-              <QrCodeBox value={joinUrl} size={116} />
+              <QrCodeBox value={qrValue} size={116} />
             </div>
           </div>
 

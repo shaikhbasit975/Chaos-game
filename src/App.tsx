@@ -30,7 +30,7 @@ import type {
   QuickEmoteEvent,
   RoomSettings,
 } from './engine/types';
-import { makeActionId, wsClient } from './network/wsClient';
+import { makeActionId, p2pClient } from './network/p2pRoomClient';
 import { storage } from './utils/storage';
 import { sound } from './utils/sound';
 import { preloadGameAssets } from './utils/assetPreloader';
@@ -198,9 +198,9 @@ export default function App() {
     setScreen('results');
   }, [activeView]);
 
-  // WebSocket event listener
+  // Peer-to-peer room event listener
   useEffect(() => {
-    const unsub = wsClient.onMessage((msg) => {
+    const unsub = p2pClient.onMessage((msg) => {
       if (msg.type === 'session_joined') {
         sessionRef.current = {
           code: msg.code,
@@ -234,6 +234,7 @@ export default function App() {
       } else if (msg.type === 'emote') {
         pushEmote(msg.emote);
       } else if (msg.type === 'kicked') {
+        p2pClient.disconnect();
         sessionRef.current = null;
         setLobby(null);
         setMpGameView(null);
@@ -446,39 +447,23 @@ export default function App() {
     }
   }, [startOfflineBotMatch]);
 
-  // Multiplayer actions
-  const handleCreateRoom = async (roomSettings: RoomSettings, serverUrl?: string) => {
+  // Direct phone-to-phone multiplayer actions (no server address required)
+  const handleCreateRoom = async (roomSettings: RoomSettings) => {
     setNetError(null);
     setIsConnecting(true);
     try {
-      await wsClient.connect(serverUrl);
-      wsClient.send({
-        type: 'create_room',
-        settings: roomSettings,
-        profile,
-        protocolVersion: PROTOCOL_VERSION,
-      });
+      await p2pClient.createRoom(roomSettings, profile);
     } catch (err) {
       setIsConnecting(false);
-      setNetError(err instanceof Error ? err.message : 'Unable to connect to host server.');
+      setNetError(err instanceof Error ? err.message : 'Unable to create room. Check your internet connection.');
     }
   };
 
-  const handleJoinRoom = async ({
-    code,
-    pin,
-    hostUrl,
-  }: {
-    code: string;
-    pin?: string;
-    hostUrl?: string;
-  }) => {
+  const handleJoinRoom = async ({ code, pin }: { code: string; pin?: string }) => {
     setNetError(null);
     setIsConnecting(true);
     try {
-      await wsClient.connect(hostUrl || '');
-      wsClient.send({
-        type: 'join_room',
+      await p2pClient.joinRoom({
         code,
         pin,
         profile,
@@ -497,7 +482,7 @@ export default function App() {
   }) => {
     if (mpGameView) {
       const played = mpGameView.myHand.find((c) => c.id === params.cardId);
-      wsClient.send({
+      p2pClient.send({
         type: 'game_action',
         action: { kind: 'play', ...params, actionId: makeActionId() },
       });
@@ -520,7 +505,7 @@ export default function App() {
 
   const handleDrawCard = () => {
     if (mpGameView) {
-      wsClient.send({
+      p2pClient.send({
         type: 'game_action',
         action: { kind: 'draw', actionId: makeActionId() },
       });
@@ -537,7 +522,7 @@ export default function App() {
 
   const handlePassAfterDraw = () => {
     if (mpGameView) {
-      wsClient.send({
+      p2pClient.send({
         type: 'game_action',
         action: { kind: 'pass', actionId: makeActionId() },
       });
@@ -556,7 +541,7 @@ export default function App() {
   }) => {
     if (params.response !== 'accept') sound.block();
     if (mpGameView) {
-      wsClient.send({
+      p2pClient.send({
         type: 'game_action',
         action: { kind: 'respond', ...params, actionId: makeActionId() },
       });
@@ -571,7 +556,7 @@ export default function App() {
   const handleCallChaos = () => {
     sound.chaosCall();
     if (mpGameView) {
-      wsClient.send({ type: 'game_action', action: { kind: 'call_chaos' } });
+      p2pClient.send({ type: 'game_action', action: { kind: 'call_chaos' } });
       return;
     }
     setLocalGame((prev) => (prev ? callChaos(prev, { playerId: localSelfId }).state : prev));
@@ -580,7 +565,7 @@ export default function App() {
   const handleCatchChaos = (targetId: string) => {
     sound.powerCard();
     if (mpGameView) {
-      wsClient.send({ type: 'game_action', action: { kind: 'catch_chaos', targetId } });
+      p2pClient.send({ type: 'game_action', action: { kind: 'catch_chaos', targetId } });
       return;
     }
     setLocalGame((prev) =>
@@ -590,7 +575,7 @@ export default function App() {
 
   const handleSendEmote = (emoteId: string) => {
     if (isMultiplayer) {
-      wsClient.send({ type: 'send_emote', emoteId });
+      p2pClient.send({ type: 'send_emote', emoteId });
       return;
     }
     const def = QUICK_EMOTES.find((e) => e.id === emoteId);
@@ -607,7 +592,8 @@ export default function App() {
 
   const handleLeaveToHome = () => {
     if (isMultiplayer) {
-      wsClient.send({ type: 'leave_room' });
+      p2pClient.send({ type: 'leave_room' });
+      window.setTimeout(() => p2pClient.disconnect(), 80);
       sessionRef.current = null;
       setLobby(null);
       setMpGameView(null);
@@ -620,7 +606,7 @@ export default function App() {
   const handleRematch = () => {
     recordedMatchIdRef.current = null;
     if (isMultiplayer) {
-      wsClient.send({ type: 'rematch' });
+      p2pClient.send({ type: 'rematch' });
       return;
     }
     if (localGame) {
@@ -711,15 +697,15 @@ export default function App() {
           recentEmotes={recentEmotes}
           error={netError}
           onLeave={handleLeaveToHome}
-          onToggleReady={(ready) => wsClient.send({ type: 'set_ready', ready })}
+          onToggleReady={(ready) => p2pClient.send({ type: 'set_ready', ready })}
           onStart={() => {
             enterImmersiveLandscape();
-            wsClient.send({ type: 'start_match' });
+            p2pClient.send({ type: 'start_match' });
           }}
-          onAddBot={() => wsClient.send({ type: 'add_bot' })}
-          onRemoveBot={(botId) => wsClient.send({ type: 'remove_bot', botId })}
-          onKickPlayer={(targetPlayerId) => wsClient.send({ type: 'kick_player', targetPlayerId })}
-          onToggleTeam={(targetPlayerId) => wsClient.send({ type: 'toggle_team', targetPlayerId })}
+          onAddBot={() => p2pClient.send({ type: 'add_bot' })}
+          onRemoveBot={(botId) => p2pClient.send({ type: 'remove_bot', botId })}
+          onKickPlayer={(targetPlayerId) => p2pClient.send({ type: 'kick_player', targetPlayerId })}
+          onToggleTeam={(targetPlayerId) => p2pClient.send({ type: 'toggle_team', targetPlayerId })}
           onSendEmote={handleSendEmote}
         />
       );

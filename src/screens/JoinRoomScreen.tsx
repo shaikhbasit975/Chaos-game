@@ -1,14 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Lock, RefreshCw, Wifi } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, KeyRound, Lock, Smartphone, Users } from 'lucide-react';
 import { ArenaBackdrop } from '../components/ArenaBackdrop';
-import { MODE_META } from '../engine/deckConfig';
-import type { ArenaThemeId, PublicRoomListing } from '../engine/types';
-import {
-  getEnvServerUrl,
-  getSavedServerUrl,
-  isNativeRuntime,
-  wsClient,
-} from '../network/wsClient';
+import type { ArenaThemeId } from '../engine/types';
 
 interface JoinRoomScreenProps {
   arenaTheme: ArenaThemeId;
@@ -16,7 +9,7 @@ interface JoinRoomScreenProps {
   isConnecting?: boolean;
   error?: string | null;
   onBack: () => void;
-  onJoin: (params: { code: string; pin?: string; hostUrl?: string }) => void;
+  onJoin: (params: { code: string; pin?: string }) => void;
 }
 
 export function JoinRoomScreen({
@@ -27,44 +20,16 @@ export function JoinRoomScreen({
   onBack,
   onJoin,
 }: JoinRoomScreenProps) {
-  const [code, setCode] = useState(initialCode.toUpperCase());
+  const [code, setCode] = useState(initialCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
   const [pin, setPin] = useState('');
-  const [hostUrl, setHostUrl] = useState(() => getSavedServerUrl() || getEnvServerUrl());
-  const [rooms, setRooms] = useState<PublicRoomListing[]>([]);
-  const [loading, setLoading] = useState(false);
-  const nativeApp = isNativeRuntime();
-
-  const loadRooms = useCallback(async () => {
-    const base = wsClient.resolveHttpBaseUrl(hostUrl.trim() || undefined);
-    if (!base) {
-      setRooms([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(`${base}/api/rooms`);
-      if (res.ok) {
-        const data = (await res.json()) as { rooms: PublicRoomListing[] };
-        setRooms(data.rooms ?? []);
-      }
-    } catch {
-      // Offline or unreachable
-    } finally {
-      setLoading(false);
-    }
-  }, [hostUrl]);
-
-  useEffect(() => {
-    loadRooms();
-  }, [loadRooms]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
+    const cleaned = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cleaned.length < 3) return;
     onJoin({
-      code: code.trim().toUpperCase(),
+      code: cleaned,
       pin: pin.trim() || undefined,
-      hostUrl: hostUrl.trim() || undefined,
     });
   };
 
@@ -81,152 +46,110 @@ export function JoinRoomScreen({
           <ArrowLeft className="w-4 h-4 stroke-[2.8]" />
           <span>Back</span>
         </button>
-        <h1 className="font-display font-extrabold italic text-xl sm:text-2xl text-white">
+        <h1 className="font-display font-extrabold italic text-xl sm:text-2xl text-white drop-shadow-[0_3px_0_#120821]">
           JOIN ROOM
         </h1>
-        <button
-          type="button"
-          onClick={loadRooms}
-          aria-label="Refresh open rooms"
-          className="tactile-btn h-11 w-11 rounded-2xl bg-gradient-to-b from-[#4C2A85] to-[#1D0F38] border-2 border-[#C084FC] shadow-[0_4px_0_#120821] flex items-center justify-center text-white cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="w-20" aria-hidden="true" />
       </header>
 
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-8 grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="md:col-span-5 bg-[#211633]/92 border-[3px] border-[#100D1C] shadow-[0_6px_0_#100D1C] rounded-3xl p-5 space-y-4"
-        >
-          <h2 className="font-display font-bold text-lg text-[#F8F7FC]">
-            Enter Code or Address
-          </h2>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-[#FF477E]/20 border-2 border-[#FF477E] text-xs font-semibold text-[#F8F7FC]">
-              {error}
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label htmlFor="joinCode" className="block text-xs font-bold text-[#F8F7FC]/75">
-              Room Code
-            </label>
-            <input
-              id="joinCode"
-              type="text"
-              maxLength={8}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="e.g. X7K9"
-              className="w-full h-12 px-4 rounded-xl bg-[#100D1C] border-2 border-[#3A2B55] font-mono text-lg tracking-[0.2em] uppercase text-[#D6FF43] focus:border-[#D6FF43] focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="joinPin" className="block text-xs font-bold text-[#F8F7FC]/75">
-              Room PIN (if private)
-            </label>
-            <input
-              id="joinPin"
-              type="text"
-              inputMode="numeric"
-              maxLength={4}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="Optional"
-              className="w-full h-11 px-4 rounded-xl bg-[#100D1C] border-2 border-[#3A2B55] font-mono text-base tracking-[0.25em] text-[#F8F7FC] focus:border-[#8B5CF6] focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="hostUrl" className="block text-xs font-bold text-[#F8F7FC]/75">
-              Server Address {nativeApp ? '(Required in APK)' : '(LAN / Remote)'}
-            </label>
-            <input
-              id="hostUrl"
-              type="text"
-              value={hostUrl}
-              onChange={(e) => setHostUrl(e.target.value)}
-              placeholder={nativeApp ? 'e.g. http://192.168.1.5:3000' : 'Leave blank for this server'}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#100D1C] border-2 border-[#3A2B55] font-mono text-xs text-[#34D8FF] focus:border-[#34D8FF] focus:outline-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isConnecting || code.trim().length < 3}
-            className="tactile-btn btn-gloss-gold w-full h-13 rounded-full font-display font-extrabold italic text-lg disabled:opacity-50 cursor-pointer"
+      <main className="relative z-10 flex-1 min-h-0 flex items-center justify-center w-full max-w-4xl mx-auto px-4 sm:px-8 py-3">
+        <div className="w-full grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <form
+            onSubmit={handleSubmit}
+            className="md:col-span-7 relative panel-arcade rounded-3xl p-5 sm:p-6 pt-7 space-y-4"
           >
-            {isConnecting ? 'JOINING...' : 'JOIN TABLE'}
-          </button>
+            <div className="section-tab absolute -top-3.5 left-5">
+              <span>ENTER ROOM ID</span>
+            </div>
 
-          <p className="text-[11px] text-[#F8F7FC]/55 leading-relaxed">
-            A room PIN alone cannot locate a host across networks. Join on the same server, scan the host QR code, or enter their local address above.
-          </p>
-        </form>
-
-        <section className="md:col-span-7 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display font-bold text-lg text-[#F8F7FC]">
-              Open Tables
-            </h2>
-            <span className="text-xs font-mono text-[#F8F7FC]/55 tabular-nums">
-              {rooms.length} live
-            </span>
-          </div>
-
-          {rooms.length === 0 ? (
-            <div className="p-8 rounded-3xl bg-[#211633]/70 border-[3px] border-[#100D1C] text-center space-y-2">
-              <Wifi className="w-8 h-8 text-[#8B5CF6] mx-auto" />
-              <div className="font-display font-bold text-base text-[#F8F7FC]">
-                No open rooms right now
+            {error && (
+              <div className="p-3 rounded-xl bg-[#FF477E]/25 border-2 border-[#FF477E] text-xs sm:text-sm font-semibold text-white">
+                {error}
               </div>
-              <p className="text-xs text-[#F8F7FC]/65">
-                Ask the host to share their room code or QR link, or start a new room yourself.
-              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="joinCode" className="block text-xs font-bold text-[#E9D5FF]">
+                Room ID
+              </label>
+              <input
+                id="joinCode"
+                type="text"
+                autoFocus
+                autoCapitalize="characters"
+                autoComplete="off"
+                maxLength={6}
+                value={code}
+                onChange={(e) =>
+                  setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+                }
+                placeholder="X7K9"
+                className="w-full h-14 px-4 rounded-2xl bg-[#100821] border-2 border-[#6D28D9] font-mono font-extrabold text-2xl sm:text-3xl tracking-[0.28em] text-center uppercase text-[#FFD426] placeholder:text-white/20 focus:border-[#FFD426] focus:outline-none"
+              />
             </div>
-          ) : (
-            <div className="space-y-2.5">
-              {rooms.map((r) => (
-                <button
-                  key={r.code}
-                  type="button"
-                  disabled={r.status !== 'lobby'}
-                  onClick={() => {
-                    setCode(r.code);
-                    if (!r.isPrivate && r.status === 'lobby') {
-                      onJoin({ code: r.code, hostUrl: hostUrl.trim() || undefined });
-                    }
-                  }}
-                  className="tactile-btn w-full p-4 rounded-2xl bg-[#211633]/92 border-[3px] border-[#100D1C] shadow-[0_4px_0_#100D1C] flex items-center justify-between gap-4 text-left hover:bg-[#2B1E42] disabled:opacity-55 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-display font-bold text-base text-[#F8F7FC] truncate">
-                        {r.roomName}
-                      </span>
-                      {r.isPrivate && <Lock className="w-3.5 h-3.5 text-[#FF477E] shrink-0" />}
-                    </div>
-                    <div className="mt-1 text-xs text-[#F8F7FC]/65">
-                      {MODE_META[r.mode].name} · Host: {r.hostName} ·{' '}
-                      <span className="font-mono text-[#D6FF43]">{r.code}</span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono font-bold text-sm text-[#34D8FF] tabular-nums">
-                      {r.playerCount}/{r.maxPlayers}
-                    </div>
-                    <div className="text-[10px] font-bold uppercase text-[#F8F7FC]/60">
-                      {r.status === 'lobby' ? 'Open' : 'Playing'}
-                    </div>
-                  </div>
-                </button>
-              ))}
+
+            <div className="space-y-1.5">
+              <label htmlFor="joinPin" className="flex items-center gap-1.5 text-xs font-bold text-[#E9D5FF]/85">
+                <Lock className="w-3.5 h-3.5 text-[#FF477E]" />
+                <span>Private PIN (only if host set one)</span>
+              </label>
+              <input
+                id="joinPin"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Optional"
+                className="w-full h-11 px-4 rounded-xl bg-[#100821] border-2 border-[#3A2B55] font-mono text-base tracking-[0.25em] text-center text-white focus:border-[#8B5CF6] focus:outline-none"
+              />
             </div>
-          )}
-        </section>
+
+            <button
+              type="submit"
+              disabled={isConnecting || code.trim().length < 3}
+              className="tactile-btn btn-gloss-gold w-full h-14 rounded-full font-display font-extrabold italic text-xl disabled:opacity-50 cursor-pointer"
+            >
+              {isConnecting ? 'LINKING TO ROOM...' : 'JOIN ROOM'}
+            </button>
+          </form>
+
+          <aside className="hidden md:flex md:col-span-5 relative panel-arcade rounded-3xl p-5 pt-7 flex-col gap-4">
+            <div className="section-tab absolute -top-3.5 left-5">
+              <span>HOW IT WORKS</span>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFD426]/20 border border-[#FFD426]/60 flex items-center justify-center shrink-0">
+                <Smartphone className="w-4 h-4 text-[#FFD426]" />
+              </div>
+              <div>
+                <div className="text-sm font-display font-bold text-white">1. Host creates a room</div>
+                <div className="text-xs text-[#C4B5FD]/75">They get a 4-letter Room ID in the lobby.</div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#34D8FF]/20 border border-[#34D8FF]/60 flex items-center justify-center shrink-0">
+                <KeyRound className="w-4 h-4 text-[#34D8FF]" />
+              </div>
+              <div>
+                <div className="text-sm font-display font-bold text-white">2. Enter the Room ID</div>
+                <div className="text-xs text-[#C4B5FD]/75">Works on any two phones — Wi-Fi or mobile data.</div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#4ADE80]/20 border border-[#4ADE80]/60 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 text-[#4ADE80]" />
+              </div>
+              <div>
+                <div className="text-sm font-display font-bold text-white">3. Play together</div>
+                <div className="text-xs text-[#C4B5FD]/75">Tap Ready and wait for the host to start.</div>
+              </div>
+            </div>
+          </aside>
+        </div>
       </main>
     </div>
   );
