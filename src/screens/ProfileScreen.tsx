@@ -32,10 +32,10 @@ export function ProfileScreen({
     : 'None yet';
 
   return (
-    <div className="relative min-h-full w-full flex flex-col">
+    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
       <ArenaBackdrop themeId={arenaTheme} />
 
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto">
+      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto shrink-0">
         <button
           type="button"
           onClick={onBack}
@@ -50,7 +50,7 @@ export function ProfileScreen({
         <div className="w-20" />
       </header>
 
-      <main className="relative z-10 flex-1 w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-12 space-y-7">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-10 space-y-6">
         {/* Identity & Nickname */}
         <section className="relative panel-arcade rounded-3xl p-5 pt-7 flex flex-col sm:flex-row items-center gap-5">
           <div className="section-tab absolute -top-3.5 left-5">

@@ -121,9 +121,11 @@ export function CharacterAvatar({
   const clampedPct = Math.max(0, Math.min(100, timerPct ?? 0));
   const strokeW = Math.max(3, Math.round(size * 0.08));
   const ringSize = size + strokeW * 2 + 4;
-  const r = (ringSize - strokeW) / 2;
-  const circumference = 2 * Math.PI * r;
-  const dashOffset = circumference * (1 - clampedPct / 100);
+  const rx = Math.round(size * 0.24);
+  const ringRx = Math.round(ringSize * 0.24);
+  const rectSide = ringSize - strokeW;
+  const rectPerimeter = 4 * (rectSide - 2 * ringRx) + 2 * Math.PI * ringRx;
+  const dashOffset = rectPerimeter * (1 - clampedPct / 100);
   const ringColor = clampedPct < 28 ? '#FF477E' : clampedPct < 55 ? '#FF8736' : '#FFD426';
 
   const isFrozenVisual = frozen || powerEffect === 'freeze';
@@ -139,32 +141,38 @@ export function CharacterAvatar({
       className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
       style={{ width: showTimerRing ? ringSize : size, height: showTimerRing ? ringSize : size }}
     >
-      {/* Circular countdown progress ring around the active player's profile chip */}
+      {/* Squircle countdown progress ring around the active player's profile chip */}
       {showTimerRing && (
         <svg
           width={ringSize}
           height={ringSize}
           viewBox={`0 0 ${ringSize} ${ringSize}`}
-          className="absolute inset-0 -rotate-90 pointer-events-none z-10 drop-shadow-[0_0_8px_rgba(255,212,38,0.55)]"
+          className="absolute inset-0 pointer-events-none z-10 drop-shadow-[0_0_8px_rgba(255,212,38,0.55)]"
           aria-hidden="true"
         >
-          <circle
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={r}
+          <rect
+            x={strokeW / 2}
+            y={strokeW / 2}
+            width={rectSide}
+            height={rectSide}
+            rx={ringRx}
+            ry={ringRx}
             fill="none"
             stroke="rgba(18, 8, 33, 0.85)"
             strokeWidth={strokeW + 1}
           />
-          <circle
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={r}
+          <rect
+            x={strokeW / 2}
+            y={strokeW / 2}
+            width={rectSide}
+            height={rectSide}
+            rx={ringRx}
+            ry={ringRx}
             fill="none"
             stroke={ringColor}
             strokeWidth={strokeW}
             strokeLinecap="round"
-            strokeDasharray={circumference}
+            strokeDasharray={rectPerimeter}
             strokeDashoffset={dashOffset}
             style={{ transition: 'stroke-dashoffset 150ms linear, stroke 200ms ease' }}
           />
@@ -172,35 +180,58 @@ export function CharacterAvatar({
       )}
 
       <div
-        className={`relative rounded-full flex items-center justify-center overflow-hidden border-[2.5px] transition-all duration-300 ${
+        className={`relative flex items-center justify-center overflow-hidden border-[2.5px] transition-all duration-300 ${
           isFrozenVisual ? 'animate-seat-freeze' : powerEffect === 'fire' || powerEffect === 'bomb' ? 'animate-seat-ember' : ''
         }`}
         style={{
           width: size,
           height: size,
-          borderColor: activePower ? activePower.border : activeTurn ? '#FFD426' : '#F3E8FF',
-          background: `radial-gradient(circle at 35% 28%, ${color}77 0%, #1E0F3B 72%, #130826 100%)`,
+          borderRadius: rx,
+          borderColor: activePower ? activePower.border : activeTurn ? '#FFE659' : '#E9D5FF',
+          background: `radial-gradient(circle at 50% 25%, ${color}77 0%, ${color}28 45%, #120624 95%)`,
           boxShadow: activePower
-            ? activePower.glow
+            ? `${activePower.glow}, 0 ${Math.max(3, Math.round(size * 0.08))}px 0 #0B0417`
             : activeTurn
-              ? '0 0 16px rgba(255, 212, 38, 0.65)'
-              : '0 3px 0 #120821, 0 0 10px rgba(139, 92, 246, 0.35)',
+              ? `0 ${Math.max(3, Math.round(size * 0.08))}px 0 #78350F, 0 6px 16px rgba(0,0,0,0.6), 0 0 18px rgba(255, 212, 38, 0.7), inset 0 2px 0 rgba(255,255,255,0.6)`
+              : `0 ${Math.max(3, Math.round(size * 0.08))}px 0 #0E051E, 0 6px 14px rgba(0,0,0,0.55), 0 0 12px ${color}44, inset 0 2px 0 rgba(255,255,255,0.42)`,
           opacity: isGhostVisual ? 0.62 : 1,
         }}
       >
         <img
           src={src}
           alt={avatarId}
-          className="w-full h-full object-contain object-center select-none pointer-events-none"
-          style={isFrozenVisual ? { filter: 'saturate(0.35) brightness(1.18) hue-rotate(172deg)' } : undefined}
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-cover object-center scale-[1.22] select-none pointer-events-none block"
+          style={
+            isFrozenVisual
+              ? { filter: 'saturate(0.35) brightness(1.18) hue-rotate(172deg)' }
+              : { filter: 'contrast(1.08) saturate(1.14)' }
+          }
           draggable={false}
+        />
+
+        {/* Sculpted 3D inner pedestal depth ring + bottom ambient bounce glow */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            borderRadius: Math.max(4, rx - 2),
+            boxShadow: `inset 0 -5px 10px rgba(0,0,0,0.52), inset 0 1px 4px ${color}66`,
+          }}
+          aria-hidden="true"
+        />
+
+        {/* Curved glossy 3D glass-dome specular highlight across upper rim */}
+        <div
+          className="pointer-events-none absolute inset-x-[6%] top-[3%] h-[36%] rounded-t-[inherit] rounded-b-[60%] bg-gradient-to-b from-white/38 via-white/10 to-transparent"
+          aria-hidden="true"
         />
 
         {/* Elemental power tint directly over the portrait */}
         {activePower && (
           <div
-            className="absolute inset-0 rounded-full pointer-events-none"
-            style={{ background: activePower.overlay }}
+            className="absolute inset-0 pointer-events-none"
+            style={{ borderRadius: Math.max(4, rx - 2), background: activePower.overlay }}
             aria-hidden="true"
           />
         )}
@@ -227,16 +258,16 @@ export function CharacterAvatar({
       </div>
 
       {isCrown && (
-        <svg
-          width={Math.max(16, size * 0.38)}
-          height={Math.max(12, size * 0.28)}
-          viewBox="0 0 32 24"
-          fill="none"
-          aria-hidden="true"
-          className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_2px_0_#120821]"
-        >
-          <path d="M4 20L2 7L11 13L16 3L21 13L30 7L28 20Z" fill="#FFD426" stroke="#78350F" strokeWidth="2.2" strokeLinejoin="round" />
-        </svg>
+        <img
+          src="/assets/ui/crown_3d.png"
+          alt="Host crown"
+          loading="eager"
+          decoding="async"
+          width={Math.max(20, Math.round(size * 0.56))}
+          className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 object-contain select-none pointer-events-none drop-shadow-[0_3px_4px_rgba(0,0,0,0.85)]"
+          style={{ width: Math.max(20, Math.round(size * 0.56)) }}
+          draggable={false}
+        />
       )}
 
       {/* Remaining seconds badge tucked neatly on the bottom-right rim of the profile chip */}

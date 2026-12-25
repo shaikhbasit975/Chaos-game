@@ -523,7 +523,8 @@ export function ArenaScreen({
   const [inspectedCard, setInspectedCard] = useState<GameCard | null>(null);
   const [showEmotes, setShowEmotes] = useState(false);
   const [remainingSec, setRemainingSec] = useState<number>(view.turnDurationSec);
-  const [shakeKey, setShakeKey] = useState(0);
+  const [isShaking, setIsShaking] = useState(false);
+  const [pickerStep, setPickerStep] = useState<'color' | 'target'>('color');
   const [seatFxMap, setSeatFxMap] = useState<Record<string, SeatPowerFx>>({});
   const [isFullscreen, setIsFullscreen] = useState<boolean>(
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
@@ -534,6 +535,8 @@ export function ArenaScreen({
   const dragStartY = useRef<number | null>(null);
   const wasMustDrawRef = useRef(false);
   const seatFxTimersRef = useRef<Record<string, number>>({});
+  const transientTimersRef = useRef<number[]>([]);
+  const shakeTimerRef = useRef<number | null>(null);
 
   const drawPileRef = useRef<HTMLButtonElement | null>(null);
   const discardPileRef = useRef<HTMLDivElement | null>(null);
@@ -551,13 +554,22 @@ export function ArenaScreen({
   } | null>(null);
   const lastTickSecRef = useRef<number | null>(null);
 
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const t = window.setTimeout(() => {
+      transientTimersRef.current = transientTimersRef.current.filter((id) => id !== t);
+      fn();
+    }, ms);
+    transientTimersRef.current.push(t);
+    return t;
+  };
+
   const spawnFlight = (flight: Omit<FlyingCard, 'id'>) => {
     if (settings.reducedMotion) return;
     const id = `fly_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setFlights((prev) => [...prev.slice(-10), { ...flight, id }]);
-    window.setTimeout(() => {
+    setFlights((prev) => [...prev.slice(-6), { ...flight, id }]);
+    scheduleTimer(() => {
       setFlights((prev) => prev.filter((f) => f.id !== id));
-    }, 1120 + flight.delayMs);
+    }, 760 + flight.delayMs);
   };
 
   useEffect(() => {
@@ -626,8 +638,8 @@ export function ArenaScreen({
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const cardW = vw >= 640 ? 112 : 84;
-    const cardH = vw >= 640 ? 160 : 124;
+    const cardW = vw >= 640 ? 122 : 108;
+    const cardH = vw >= 640 ? 181 : 160;
     const drawCenter = getCenter(drawPileRef.current, vw * 0.38, vh * 0.48);
     const discardCenter = getCenter(discardPileRef.current, vw * 0.62, vh * 0.48);
     const selfCenter = getCenter(selfSeatRef.current ?? selfHandRef.current, vw * 0.5, vh * 0.88);
@@ -650,9 +662,9 @@ export function ArenaScreen({
         : getCenter(oppRefs.current[actorId] ?? null, vw * 0.5, vh * 0.14);
 
       setLastThrowActorId(actorId);
-      window.setTimeout(() => {
+      scheduleTimer(() => {
         setLastThrowActorId((curr) => (curr === actorId ? null : curr));
-      }, 1150);
+      }, 860);
 
       spawnFlight({
         kind: 'throw',
@@ -663,8 +675,8 @@ export function ArenaScreen({
         startY: sourcePt.y - discardCenter.y,
         endX: 0,
         endY: 0,
-        startRot: fromSelf ? -16 : 20,
-        midRot: fromSelf ? 9 : -12,
+        startRot: fromSelf ? -14 : 18,
+        midRot: fromSelf ? 8 : -10,
         endRot: 4,
         delayMs: 0,
       });
@@ -673,9 +685,9 @@ export function ArenaScreen({
         const burstId = Date.now();
         const burstColor = COLOR_META[view.activeColor].bg;
         setImpactBurst({ id: burstId, color: burstColor });
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setImpactBurst((curr) => (curr && curr.id === burstId ? null : curr));
-        }, 940);
+        }, 660);
       }
     }
 
@@ -766,13 +778,22 @@ export function ArenaScreen({
     }
 
     if (
+      !settings.reducedMotion &&
       ['inferno', 'bomb_explode', 'chaos_king', 'tornado', 'steal', 'swap', 'mirror', 'chaos_catch'].includes(
         ev.type,
       )
     ) {
-      setShakeKey((k) => k + 1);
+      if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+      setIsShaking(false);
+      window.requestAnimationFrame(() => {
+        setIsShaking(true);
+        shakeTimerRef.current = window.setTimeout(() => {
+          setIsShaking(false);
+          shakeTimerRef.current = null;
+        }, 360);
+      });
     }
-  }, [view.lastEvent?.id]);
+  }, [view.lastEvent?.id, settings.reducedMotion]);
 
   useEffect(() => {
     return () => {
@@ -780,6 +801,14 @@ export function ArenaScreen({
         window.clearTimeout(timer);
       }
       seatFxTimersRef.current = {};
+      for (const timer of transientTimersRef.current) {
+        window.clearTimeout(timer);
+      }
+      transientTimersRef.current = [];
+      if (shakeTimerRef.current) {
+        window.clearTimeout(shakeTimerRef.current);
+        shakeTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -861,6 +890,7 @@ export function ArenaScreen({
         if (card.color === 'wild') {
           setPickerCard(card);
           setChosenColor(null);
+          setPickerStep('color');
         } else {
           onRespondAttack({ response: 'stack', cardId: card.id });
         }
@@ -874,6 +904,7 @@ export function ArenaScreen({
     if (meta.needsColor || (meta.needsTarget && eligibleTargets.length > 1)) {
       setPickerCard(card);
       setChosenColor(meta.needsColor ? null : view.activeColor);
+      setPickerStep(meta.needsColor ? 'color' : 'target');
       setSelectedCardId(null);
       return;
     }
@@ -1066,9 +1097,8 @@ export function ArenaScreen({
 
   return (
     <div
-      key={shakeKey > 0 ? `arena_${shakeKey}` : 'arena'}
       className={`relative h-[100dvh] w-full flex flex-col justify-between overflow-hidden select-none ${
-        shakeKey > 0 && !settings.reducedMotion ? 'animate-shake-impact' : ''
+        isShaking && !settings.reducedMotion ? 'animate-shake-impact' : ''
       }`}
     >
       <ArenaBackdrop themeId={arenaTheme} />
@@ -1363,14 +1393,14 @@ export function ArenaScreen({
         {/* Row 1: Curved scrollable player hand fan right above your profile seat */}
         <div
           ref={selfHandRef}
-          className="relative w-full overflow-x-auto overflow-y-hidden no-scrollbar px-4 pt-3 [@media(min-height:501px)]:sm:pt-4 [@media(max-height:500px)]:pt-0 pb-1 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:h-[86px] [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-end"
+          className="relative w-full overflow-x-auto no-scrollbar px-4 pt-6 [@media(min-height:501px)]:sm:pt-7 [@media(max-height:500px)]:pt-2 pb-1.5 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:h-[96px] [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-end"
           style={{ WebkitOverflowScrolling: 'touch', perspective: '900px' }}
         >
           <div
             className="pointer-events-none absolute inset-x-10 bottom-0 h-5 rounded-full bg-black/70 blur-xl"
             aria-hidden="true"
           />
-          <div className="relative z-10 flex items-end justify-start sm:justify-center min-w-max mx-auto px-2 sm:px-4 [@media(max-height:500px)]:scale-[0.55] [@media(max-height:500px)]:origin-bottom [@media(max-height:500px)]:pb-1">
+          <div className="relative z-10 flex items-end justify-start sm:justify-center min-w-max mx-auto px-2 sm:px-4 [@media(max-height:500px)]:scale-[0.58] [@media(max-height:500px)]:origin-bottom [@media(max-height:500px)]:pb-1">
             {sortedHand.map((card, i) => {
               const total = sortedHand.length;
               const center = (total - 1) / 2;
@@ -1620,50 +1650,96 @@ export function ArenaScreen({
         </div>
       </footer>
 
-      {/* Upgraded Power-Themed Color & Target Picker Popup */}
+      {/* Upgraded Power-Themed Color & Target Picker Popup (Landscape-safe 2-step flow) */}
       {pickerCard && (() => {
         const pt = getPowerTheme(pickerCard.kind);
+        const cardMeta = CARD_META[pickerCard.kind];
+        const needsColor = cardMeta.needsColor;
+        const needsTarget = cardMeta.needsTarget && !isReactionTarget && eligibleTargets.length > 1;
+        const showColorStep = needsColor && (!needsTarget || pickerStep === 'color');
+        const showTargetStep = needsTarget && (!needsColor || pickerStep === 'target');
+        const isTwoStep = needsColor && needsTarget;
+
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-md p-4 safe-top safe-bottom"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 safe-top safe-bottom"
             onClick={() => setPickerCard(null)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="animate-modal-pop relative w-full max-w-md panel-arcade rounded-[2rem] border-[3px] p-5 sm:p-6 space-y-5 overflow-hidden"
+              className="animate-modal-pop relative w-full max-w-lg max-h-[90dvh] overflow-y-auto no-scrollbar rounded-[1.75rem] border-[3px] p-4 sm:p-5 space-y-3.5"
               style={{
+                background: 'linear-gradient(165deg, #27124C 0%, #140829 65%, #0D051B 100%)',
                 borderColor: pt.border,
-                boxShadow: `0 12px 0 #0B0417, 0 0 46px ${pt.glow}`,
+                boxShadow: `0 10px 0 #090312, 0 0 40px ${pt.glow}`,
               }}
             >
-              {/* Power-themed glowing top aura */}
+              {/* Crisp top accent bar */}
               <div
-                className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full blur-3xl opacity-50"
-                style={{ background: pt.headerBg }}
+                className="pointer-events-none absolute top-0 inset-x-0 h-1.5"
+                style={{ background: pt.badgeGrad }}
                 aria-hidden="true"
               />
 
-              {/* Header with real played card preview */}
-              <div className="relative flex items-center gap-4">
-                <div className="shrink-0 -rotate-3 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]">
-                  <PlayingCard
-                    card={pickerCard}
-                    size="sm"
-                    colorblindPatterns={settings.colorblindPatterns}
+              {/* Compact Header with card preview */}
+              <div className="relative flex items-center gap-3.5 pt-1">
+                <div className="relative shrink-0">
+                  <div
+                    className="pointer-events-none absolute -inset-2 rounded-2xl opacity-55"
+                    style={{ background: pt.headerBg }}
+                    aria-hidden="true"
                   />
+                  <div className="relative -rotate-3 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]">
+                    <PlayingCard
+                      card={pickerCard}
+                      size="sm"
+                      colorblindPatterns={settings.colorblindPatterns}
+                    />
+                  </div>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <span
-                    className="inline-block px-2.5 py-0.5 rounded-full font-display font-extrabold text-[10px] tracking-wider uppercase mb-1 shadow-[0_2px_0_rgba(0,0,0,0.45)]"
-                    style={{ background: pt.badgeGrad, color: pt.badgeInk }}
-                  >
-                    {pt.actionTag}
-                  </span>
-                  <h2 className="font-display font-extrabold italic text-xl sm:text-2xl text-white leading-tight truncate">
-                    {CARD_META[pickerCard.kind].name}
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span
+                      className="inline-block px-2.5 py-0.5 rounded-full font-display font-extrabold text-[10px] tracking-wider uppercase shadow-[0_2px_0_rgba(0,0,0,0.45)]"
+                      style={{ background: pt.badgeGrad, color: pt.badgeInk }}
+                    >
+                      {pt.actionTag}
+                    </span>
+                    {isTwoStep && (
+                      <div className="flex items-center gap-1 text-[10px] font-display font-extrabold">
+                        <button
+                          type="button"
+                          onClick={() => setPickerStep('color')}
+                          className={`px-2 py-0.5 rounded-full border cursor-pointer ${
+                            pickerStep === 'color'
+                              ? 'bg-[#FFD426] text-[#16092B] border-white'
+                              : 'bg-[#1B0E36] text-[#C4B5FD] border-[#6D28D9]'
+                          }`}
+                        >
+                          1. Suit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!chosenColor}
+                          onClick={() => {
+                            if (chosenColor) setPickerStep('target');
+                          }}
+                          className={`px-2 py-0.5 rounded-full border ${
+                            pickerStep === 'target'
+                              ? 'bg-[#FFD426] text-[#16092B] border-white cursor-pointer'
+                              : 'bg-[#1B0E36] text-[#C4B5FD]/70 border-[#6D28D9] disabled:opacity-45'
+                          }`}
+                        >
+                          2. Target
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <h2 className="font-display font-extrabold italic text-lg sm:text-2xl text-white leading-tight truncate">
+                    {cardMeta.name}
                   </h2>
-                  <p className="mt-1 text-xs text-[#E9D5FF]/85 leading-snug">
-                    {CARD_META[pickerCard.kind].description}
+                  <p className="mt-0.5 text-[11px] sm:text-xs text-[#E9D5FF]/85 leading-snug line-clamp-2">
+                    {cardMeta.description}
                   </p>
                 </div>
                 <button
@@ -1673,61 +1749,61 @@ export function ArenaScreen({
                     sound.select();
                     setPickerCard(null);
                   }}
-                  className="tactile-btn self-start h-10 w-10 rounded-xl bg-[#100821] border-2 hover:brightness-125 flex items-center justify-center text-white cursor-pointer shrink-0 shadow-[0_3px_0_#090412]"
+                  className="tactile-btn self-start h-9 w-9 rounded-xl bg-[#100821] border-2 hover:brightness-125 flex items-center justify-center text-white cursor-pointer shrink-0 shadow-[0_3px_0_#090412]"
                   style={{ borderColor: pt.border }}
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {CARD_META[pickerCard.kind].needsColor && (
-                <div className="relative space-y-2.5">
+              {showColorStep && (
+                <div className="relative space-y-2">
                   <div className="flex items-center justify-between">
                     <span
-                      className="text-xs font-display font-extrabold tracking-wider uppercase"
+                      className="text-[11px] font-display font-extrabold tracking-wider uppercase"
                       style={{ color: pt.accent }}
                     >
-                      Pick Active Element
+                      {isTwoStep ? 'Step 1 — Pick Element Suit' : 'Pick Active Element'}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#C4B5FD]/80">
-                      Tap to activate
+                    <span className="text-[10px] font-semibold text-[#C4B5FD]/80">
+                      Tap to {isTwoStep ? 'continue' : 'cast'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
                     {PLAYABLE_COLORS.map((c) => {
                       const meta = COLOR_META[c];
                       const active = chosenColor === c;
                       const theme =
                         c === 'red'
                           ? {
-                              grad: 'linear-gradient(145deg, #FF6B4A 0%, #DC2626 52%, #7F1D1D 100%)',
+                              grad: 'linear-gradient(155deg, #FF6B4A 0%, #DC2626 55%, #7F1D1D 100%)',
                               lip: '#450A0A',
                               rim: '#FECACA',
-                              glow: 'rgba(255, 87, 51, 0.55)',
-                              sub: 'FIRE SUIT',
+                              glow: 'rgba(255, 87, 51, 0.5)',
+                              sub: 'FIRE',
                             }
                           : c === 'blue'
                             ? {
-                                grad: 'linear-gradient(145deg, #67E8F9 0%, #0284C7 52%, #0C4A6E 100%)',
+                                grad: 'linear-gradient(155deg, #67E8F9 0%, #0284C7 55%, #0C4A6E 100%)',
                                 lip: '#082F49',
                                 rim: '#BAE6FD',
-                                glow: 'rgba(56, 189, 248, 0.55)',
-                                sub: 'ICE SUIT',
+                                glow: 'rgba(56, 189, 248, 0.5)',
+                                sub: 'ICE',
                               }
                             : c === 'green'
                               ? {
-                                  grad: 'linear-gradient(145deg, #BEF264 0%, #16A34A 52%, #052E16 100%)',
+                                  grad: 'linear-gradient(155deg, #BEF264 0%, #16A34A 55%, #052E16 100%)',
                                   lip: '#052E16',
                                   rim: '#D9F99D',
-                                  glow: 'rgba(132, 204, 22, 0.52)',
-                                  sub: 'TOXIC SUIT',
+                                  glow: 'rgba(132, 204, 22, 0.45)',
+                                  sub: 'TOXIC',
                                 }
                               : {
-                                  grad: 'linear-gradient(145deg, #FFF57A 0%, #F59E0B 56%, #92400E 100%)',
+                                  grad: 'linear-gradient(155deg, #FFF57A 0%, #F59E0B 58%, #92400E 100%)',
                                   lip: '#451A03',
                                   rim: '#FEF9C3',
-                                  glow: 'rgba(255, 212, 38, 0.62)',
-                                  sub: 'ELECTRIC SUIT',
+                                  glow: 'rgba(255, 212, 38, 0.55)',
+                                  sub: 'VOLT',
                                 };
                       return (
                         <button
@@ -1742,7 +1818,7 @@ export function ArenaScreen({
                                 chosenColor: c,
                               });
                               setPickerCard(null);
-                            } else if (!CARD_META[pickerCard.kind].needsTarget || eligibleTargets.length <= 1) {
+                            } else if (!needsTarget) {
                               onPlayCard({
                                 cardId: pickerCard.id,
                                 chosenColor: c,
@@ -1751,29 +1827,26 @@ export function ArenaScreen({
                               setPickerCard(null);
                             } else {
                               setChosenColor(c);
+                              setPickerStep('target');
                             }
                           }}
-                          className={`tactile-btn relative min-h-[94px] sm:min-h-[104px] p-3 rounded-2xl border-[3px] flex flex-col items-center justify-center gap-1.5 cursor-pointer overflow-hidden ${
+                          className={`tactile-btn relative min-h-[92px] sm:min-h-[106px] p-2 rounded-2xl border-[3px] flex flex-col items-center justify-center gap-1 cursor-pointer overflow-hidden ${
                             active ? 'ring-[3px] ring-[#FFF7B2] scale-[1.03]' : ''
                           }`}
                           style={{
                             background: theme.grad,
                             borderColor: active ? '#FFFFFF' : theme.rim,
-                            boxShadow: `0 5px 0 ${theme.lip}, 0 0 22px ${theme.glow}, inset 0 2px 0 rgba(255,255,255,0.58)`,
+                            boxShadow: `0 4px 0 ${theme.lip}, 0 0 18px ${theme.glow}, inset 0 2px 0 rgba(255,255,255,0.52)`,
                           }}
                         >
-                          <div
-                            className="absolute inset-0 pointer-events-none card-25d-sheen opacity-70"
-                            aria-hidden="true"
-                          />
                           {active && (
-                            <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white text-[#16092B] flex items-center justify-center shadow">
-                              <Check className="w-3.5 h-3.5 stroke-[3.2]" />
+                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-white text-[#16092B] flex items-center justify-center shadow">
+                              <Check className="w-3 h-3 stroke-[3.2]" />
                             </span>
                           )}
-                          <CardFamilyMedallion color={c} size={38} className="relative z-10" />
+                          <CardFamilyMedallion color={c} size={34} className="relative z-10" />
                           <span
-                            className="relative z-10 font-display font-extrabold italic text-base sm:text-lg tracking-wide drop-shadow-[0_2px_0_rgba(0,0,0,0.45)]"
+                            className="relative z-10 font-display font-extrabold italic text-xs sm:text-sm tracking-wide drop-shadow-[0_1px_0_rgba(0,0,0,0.4)] leading-tight"
                             style={{ color: c === 'yellow' ? '#1A0B2E' : '#FFFFFF' }}
                           >
                             {meta.name.toUpperCase()}
@@ -1791,15 +1864,28 @@ export function ArenaScreen({
                 </div>
               )}
 
-              {CARD_META[pickerCard.kind].needsTarget && eligibleTargets.length > 0 && (
-                <div className="relative space-y-2.5 pt-2 border-t border-white/15">
-                  <span
-                    className="block text-xs font-display font-extrabold tracking-wider uppercase"
-                    style={{ color: pt.accent }}
-                  >
-                    Choose Target Opponent
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {showTargetStep && eligibleTargets.length > 0 && (
+                <div className="relative space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="block text-[11px] font-display font-extrabold tracking-wider uppercase"
+                      style={{ color: pt.accent }}
+                    >
+                      {isTwoStep ? 'Step 2 — Choose Target Opponent' : 'Choose Target Opponent'}
+                    </span>
+                    {isTwoStep && chosenColor && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[9px] font-display font-extrabold uppercase border border-white/70"
+                        style={{
+                          backgroundColor: COLOR_META[chosenColor].bg,
+                          color: COLOR_META[chosenColor].ink,
+                        }}
+                      >
+                        {COLOR_META[chosenColor].name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {eligibleTargets.map((opp) => (
                       <button
                         key={opp.id}
@@ -1813,18 +1899,18 @@ export function ArenaScreen({
                           });
                           setPickerCard(null);
                         }}
-                        className="tactile-btn min-h-[68px] p-2.5 rounded-2xl bg-gradient-to-b from-[#2A1752] to-[#120821] border-2 hover:brightness-115 flex items-center gap-2.5 text-left cursor-pointer"
+                        className="tactile-btn min-h-[60px] p-2 rounded-2xl bg-gradient-to-b from-[#2A1752] to-[#120821] border-2 hover:brightness-115 flex items-center gap-2.5 text-left cursor-pointer"
                         style={{
                           borderColor: pt.border,
-                          boxShadow: `0 4px 0 #0B0417, 0 0 14px ${pt.glow}55`,
+                          boxShadow: `0 4px 0 #0B0417, 0 0 12px ${pt.glow}55`,
                         }}
                       >
-                        <CharacterAvatar avatarId={opp.avatarId} color={opp.avatarColor} size={42} />
+                        <CharacterAvatar avatarId={opp.avatarId} color={opp.avatarColor} size={40} />
                         <div className="min-w-0 flex-1">
                           <div className="text-xs sm:text-sm font-display font-extrabold text-white truncate">
                             {opp.nickname}
                           </div>
-                          <div className="text-[11px] font-mono font-bold text-[#E9D5FF]/85 tabular-nums">
+                          <div className="text-[10px] font-mono font-bold text-[#E9D5FF]/85 tabular-nums">
                             {opp.handCount} cards
                           </div>
                         </div>
@@ -1840,17 +1926,31 @@ export function ArenaScreen({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  sound.select();
-                  setPickerCard(null);
-                }}
-                className="relative tactile-btn w-full h-11 rounded-full bg-[#120821] border-2 text-xs font-display font-extrabold tracking-wider uppercase text-white/85 hover:text-white cursor-pointer"
-                style={{ borderColor: `${pt.border}88` }}
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2">
+                {isTwoStep && pickerStep === 'target' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.select();
+                      setPickerStep('color');
+                    }}
+                    className="tactile-btn flex-1 h-10 rounded-full bg-[#241046] border-2 border-[#A855F7] text-[11px] font-display font-extrabold tracking-wider uppercase text-white cursor-pointer"
+                  >
+                    Change Suit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.select();
+                    setPickerCard(null);
+                  }}
+                  className="tactile-btn flex-1 h-10 rounded-full bg-[#120821] border-2 text-[11px] font-display font-extrabold tracking-wider uppercase text-white/85 hover:text-white cursor-pointer"
+                  style={{ borderColor: `${pt.border}88` }}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
         );
@@ -1861,22 +1961,18 @@ export function ArenaScreen({
         const pt = getPowerTheme(inspectedCard.kind);
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-md p-4 safe-top safe-bottom"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 safe-top safe-bottom"
             onClick={() => setInspectedCard(null)}
           >
             <div
-              className="animate-modal-pop relative w-full max-w-xs panel-arcade rounded-3xl border-[3px] p-6 flex flex-col items-center text-center gap-3.5 overflow-hidden"
+              className="animate-modal-pop relative w-full max-w-xs max-h-[90dvh] overflow-y-auto no-scrollbar rounded-3xl border-[3px] p-5 flex flex-col items-center text-center gap-3"
               onClick={(e) => e.stopPropagation()}
               style={{
+                background: 'linear-gradient(165deg, #27124C 0%, #140829 70%, #0D051B 100%)',
                 borderColor: pt.border,
-                boxShadow: `0 10px 0 #0B0417, 0 0 38px ${pt.glow}`,
+                boxShadow: `0 10px 0 #090312, 0 0 34px ${pt.glow}`,
               }}
             >
-              <div
-                className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-56 h-32 rounded-full blur-3xl opacity-45"
-                style={{ background: pt.headerBg }}
-                aria-hidden="true"
-              />
               <span
                 className="relative px-3 py-0.5 rounded-full font-display font-extrabold text-[10px] tracking-wider uppercase shadow"
                 style={{ background: pt.badgeGrad, color: pt.badgeInk }}
@@ -1884,13 +1980,13 @@ export function ArenaScreen({
                 {pt.actionTag}
               </span>
               <div className="relative">
-                <PlayingCard card={inspectedCard} size="lg" colorblindPatterns={settings.colorblindPatterns} />
+                <PlayingCard card={inspectedCard} size="md" colorblindPatterns={settings.colorblindPatterns} />
               </div>
-              <div className="relative flex items-center gap-1.5 font-display font-extrabold italic text-xl text-white">
-                <Info className="w-5 h-5" style={{ color: pt.accent }} />
+              <div className="relative flex items-center gap-1.5 font-display font-extrabold italic text-lg sm:text-xl text-white">
+                <Info className="w-4 h-4" style={{ color: pt.accent }} />
                 <span>{CARD_META[inspectedCard.kind].name}</span>
               </div>
-              <p className="relative text-sm text-[#E9D5FF]/90 leading-relaxed">
+              <p className="relative text-xs sm:text-sm text-[#E9D5FF]/90 leading-relaxed">
                 {CARD_META[inspectedCard.kind].description}
               </p>
               <button
@@ -1899,11 +1995,11 @@ export function ArenaScreen({
                   sound.select();
                   setInspectedCard(null);
                 }}
-                className="relative tactile-btn w-full h-12 rounded-full font-display font-extrabold italic text-base tracking-wide border-2 border-white/60 cursor-pointer"
+                className="relative tactile-btn w-full h-11 rounded-full font-display font-extrabold italic text-sm tracking-wide border-2 border-white/60 cursor-pointer"
                 style={{
                   background: pt.btnGrad,
                   color: pt.btnInk,
-                  boxShadow: `0 4px 0 ${pt.btnLip}, 0 0 18px ${pt.glow}`,
+                  boxShadow: `0 4px 0 ${pt.btnLip}, 0 0 16px ${pt.glow}`,
                 }}
               >
                 GOT IT
@@ -1928,36 +2024,40 @@ export function ArenaScreen({
               '--fly-srot': `${f.startRot}deg`,
               '--fly-mrot': `${f.midRot}deg`,
               '--fly-erot': `${f.endRot}deg`,
-              '--fly-ry': f.startY > 0 ? '-14deg' : '16deg',
+              '--fly-ry': f.startY > 0 ? '-12deg' : '14deg',
             } as React.CSSProperties;
 
             return (
               <div key={f.id}>
                 {f.kind === 'throw' && f.card && (
                   <div
-                    className="animate-card-trail blur-[1.5px]"
-                    style={{ ...styleVars, animationDelay: `${f.delayMs + 42}ms` }}
+                    className="animate-card-trail"
+                    style={{ ...styleVars, animationDelay: `${f.delayMs + 36}ms` }}
                   >
-                    <PlayingCard
-                      card={f.card}
-                      size="lg"
-                      colorblindPatterns={settings.colorblindPatterns}
-                    />
+                    <div className="[@media(max-height:500px)]:scale-[0.56]">
+                      <PlayingCard
+                        card={f.card}
+                        size="lg"
+                        colorblindPatterns={settings.colorblindPatterns}
+                      />
+                    </div>
                   </div>
                 )}
                 <div
                   className={f.kind === 'throw' ? 'animate-card-throw' : 'animate-card-draw'}
                   style={styleVars}
                 >
-                  {f.kind === 'throw' && f.card ? (
-                    <PlayingCard
-                      card={f.card}
-                      size="lg"
-                      colorblindPatterns={settings.colorblindPatterns}
-                    />
-                  ) : (
-                    <CardBackView cardBackId={cardBack} size="lg" />
-                  )}
+                  <div className="[@media(max-height:500px)]:scale-[0.56]">
+                    {f.kind === 'throw' && f.card ? (
+                      <PlayingCard
+                        card={f.card}
+                        size="lg"
+                        colorblindPatterns={settings.colorblindPatterns}
+                      />
+                    ) : (
+                      <CardBackView cardBackId={cardBack} size="lg" />
+                    )}
+                  </div>
                 </div>
               </div>
             );

@@ -14,6 +14,7 @@ import { CharacterAvatar } from '../components/CharacterAvatar';
 import { QrCodeBox } from '../components/QrCodeBox';
 import { MODE_META, QUICK_EMOTES } from '../engine/deckConfig';
 import type { ArenaThemeId, LobbyRoomView, QuickEmoteEvent } from '../engine/types';
+import { wsClient } from '../network/wsClient';
 
 interface LobbyScreenProps {
   arenaTheme: ArenaThemeId;
@@ -49,7 +50,8 @@ export function LobbyScreen({
   const [copied, setCopied] = useState(false);
   const self = lobby.players.find((p) => p.id === selfId);
   const isHost = Boolean(self?.isHost);
-  const joinUrl = `${window.location.origin}/?room=${lobby.code}`;
+  const joinBase = wsClient.resolveHttpBaseUrl() || window.location.origin;
+  const joinUrl = `${joinBase}/?room=${lobby.code}`;
 
   const copyLink = async () => {
     try {
@@ -66,10 +68,10 @@ export function LobbyScreen({
   const emptySlots = Math.max(0, lobby.settings.maxPlayers - lobby.players.length);
 
   return (
-    <div className="relative min-h-full w-full flex flex-col">
+    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
       <ArenaBackdrop themeId={arenaTheme} />
 
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-5xl w-full mx-auto">
+      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-5xl w-full mx-auto shrink-0">
         <button
           type="button"
           onClick={onLeave}
@@ -98,7 +100,7 @@ export function LobbyScreen({
         </button>
       </header>
 
-      <main className="relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-5xl mx-auto px-4 sm:px-8 py-4 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Lobby Player Slots panel matching reference */}
         <section className="lg:col-span-7 relative panel-arcade rounded-3xl p-5 pt-7 space-y-5">
           <div className="section-tab absolute -top-3.5 left-5">

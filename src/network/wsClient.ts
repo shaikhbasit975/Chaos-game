@@ -3,6 +3,73 @@ import type { ClientToServerMsg, ServerToClientMsg } from './protocol';
 
 export type WsStatus = 'disconnected' | 'connecting' | 'connected';
 
+const SERVER_URL_STORAGE_KEY = 'chaos_server_url';
+
+export function isNativeRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+  };
+  if (w.Capacitor?.isNativePlatform?.()) return true;
+  if (w.Capacitor?.getPlatform && w.Capacitor.getPlatform() !== 'web') return true;
+  // Capacitor Android WebView serves from https://localhost (no port)
+  if (
+    window.location.hostname === 'localhost' &&
+    !window.location.port &&
+    window.location.protocol === 'https:'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function getEnvServerUrl(): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+    return (env?.VITE_SERVER_URL ?? '').trim().replace(/\/$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function getSavedServerUrl(): string {
+  try {
+    return (localStorage.getItem(SERVER_URL_STORAGE_KEY) ?? '').trim().replace(/\/$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function setSavedServerUrl(url: string): void {
+  try {
+    const clean = url.trim().replace(/\/$/, '');
+    if (clean) localStorage.setItem(SERVER_URL_STORAGE_KEY, clean);
+    else localStorage.removeItem(SERVER_URL_STORAGE_KEY);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function normalizeHttpBase(rawInput: string): string {
+  const raw = rawInput.trim().replace(/\/$/, '');
+  if (!raw) return '';
+  const withoutWsPath = raw.replace(/\/ws$/i, '');
+  if (withoutWsPath.startsWith('http://') || withoutWsPath.startsWith('https://')) {
+    return withoutWsPath;
+  }
+  if (withoutWsPath.startsWith('wss://')) {
+    return `https://${withoutWsPath.slice(6)}`;
+  }
+  if (withoutWsPath.startsWith('ws://')) {
+    return `http://${withoutWsPath.slice(5)}`;
+  }
+  // If user typed a raw IP / LAN host (e.g. 192.168.1.5:3000), use http://
+  const isIpOrLocal =
+    /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(withoutWsPath) ||
+    /^localhost(:\d+)?$/i.test(withoutWsPath);
+  return `${isIpOrLocal ? 'http://' : 'https://'}${withoutWsPath}`;
+}
+
 export class ChaosWsClient {
   private ws: WebSocket | null = null;
   private status: WsStatus = 'disconnected';
@@ -27,18 +94,38 @@ export class ChaosWsClient {
     for (const cb of this.statusListeners) cb(next);
   }
 
+  getConfiguredBaseUrl(overrideBaseUrl?: string): string {
+    const candidate = (
+      overrideBaseUrl ??
+      this.customUrl ??
+      getSavedServerUrl() ??
+      ''
+    ).trim();
+    if (candidate) return normalizeHttpBase(candidate);
+    const envUrl = getEnvServerUrl();
+    if (envUrl) return normalizeHttpBase(envUrl);
+    return '';
+  }
+
+  resolveHttpBaseUrl(overrideBaseUrl?: string): string {
+    const configured = this.getConfiguredBaseUrl(overrideBaseUrl);
+    if (configured) return configured;
+    if (isNativeRuntime()) return '';
+    return typeof window !== 'undefined' ? window.location.origin : '';
+  }
+
   private resolveWsUrl(overrideBaseUrl?: string): string {
-    const raw = (overrideBaseUrl ?? this.customUrl ?? '').trim();
-    if (raw) {
-      if (raw.startsWith('ws://') || raw.startsWith('wss://')) {
-        return raw.endsWith('/ws') ? raw : `${raw.replace(/\/$/, '')}/ws`;
+    const configured = this.getConfiguredBaseUrl(overrideBaseUrl);
+    if (configured) {
+      if (configured.startsWith('https://')) {
+        return `wss://${configured.slice(8)}/ws`;
       }
-      if (raw.startsWith('http://') || raw.startsWith('https://')) {
-        const wsProto = raw.startsWith('https://') ? 'wss://' : 'ws://';
-        const host = raw.replace(/^https?:\/\//, '').replace(/\/$/, '');
-        return `${wsProto}${host}/ws`;
+      if (configured.startsWith('http://')) {
+        return `ws://${configured.slice(7)}/ws`;
       }
-      return `ws://${raw.replace(/\/$/, '')}/ws`;
+    }
+    if (isNativeRuntime()) {
+      return '';
     }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws`;
@@ -46,9 +133,19 @@ export class ChaosWsClient {
 
   connect(overrideBaseUrl?: string): Promise<void> {
     if (overrideBaseUrl !== undefined) {
-      this.customUrl = overrideBaseUrl || null;
+      const clean = overrideBaseUrl.trim();
+      this.customUrl = clean || null;
+      if (clean) setSavedServerUrl(clean);
     }
-    const targetUrl = this.resolveWsUrl();
+    const targetUrl = this.resolveWsUrl(overrideBaseUrl);
+    if (!targetUrl) {
+      this.setStatus('disconnected');
+      return Promise.reject(
+        new Error(
+          'Enter your Multiplayer Server Address first (e.g. http://192.168.x.x:3000 or your live server URL). Or play Bot Battle offline!',
+        ),
+      );
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN && this.ws.url === targetUrl) {
       return Promise.resolve();
     }
@@ -64,7 +161,11 @@ export class ChaosWsClient {
           if (ws.readyState !== WebSocket.OPEN) {
             ws.close();
             this.setStatus('disconnected');
-            reject(new Error('Could not reach host server. Check address and network.'));
+            reject(
+              new Error(
+                'Could not reach host server. Check the Server Address and Wi-Fi network, or play Bot Battle offline.',
+              ),
+            );
           }
         }, 7000);
 
@@ -87,7 +188,11 @@ export class ChaosWsClient {
         ws.onerror = () => {
           window.clearTimeout(timeout);
           this.setStatus('disconnected');
-          reject(new Error('Connection failed. Verify host address or Wi-Fi network.'));
+          reject(
+            new Error(
+              'Connection failed. Verify the Server Address and make sure both phones are on the same network.',
+            ),
+          );
         };
 
         ws.onclose = () => {

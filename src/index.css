@@ -22,12 +22,15 @@
   html,
   body,
   #root {
-    min-height: 100%;
-    height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: 100%;
+    overflow: hidden;
     background-color: #0E091A;
     color: #F8F7FC;
     font-family: var(--font-sans);
     overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
   }
 
   h1, h2, h3, .font-display {
@@ -274,10 +277,17 @@
 }
 
 .tactile-btn {
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease;
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.tactile-btn:hover:not(:disabled) {
+  transform: translate3d(0, -1.5px, 0) scale(1.018);
 }
 .tactile-btn:active:not(:disabled) {
-  transform: translate3d(0, 3px, 0) scale(0.98);
+  transform: translate3d(0, 3px, 0) scale(0.965);
 }
 
 .card-surface {
@@ -302,33 +312,12 @@
 }
 
 .card-tactile-physics {
-  transform-style: preserve-3d;
-  will-change: transform, box-shadow;
-  transition:
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 150ms ease;
-}
-
-.card-tactile-physics:hover:not(:disabled) {
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.38),
-    0 9px 0 var(--card-edge, #241046),
-    0 13px 0 rgba(8, 3, 18, 0.95),
-    0 28px 40px -6px rgba(0, 0, 0, 0.88),
-    0 0 30px var(--card-glow, rgba(255, 212, 38, 0.88)),
-    0 0 6px var(--card-rim, rgba(255, 255, 255, 0.72));
+  will-change: transform;
+  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card-tactile-physics:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.96) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 2px 0 var(--card-edge, #241046),
-    0 3px 0 rgba(8, 3, 18, 0.95),
-    0 6px 14px -4px rgba(0, 0, 0, 0.8),
-    0 0 14px var(--card-glow, rgba(255, 212, 38, 0.5));
 }
 
 .card-25d-sheen {
@@ -353,63 +342,61 @@
 
 @keyframes cardThrowFlight {
   0% {
-    opacity: 0.96;
-    transform: perspective(900px) translate3d(var(--fly-sx, 0px), var(--fly-sy, 170px), 0) scale(0.84) rotate(var(--fly-srot, -16deg)) rotateX(22deg);
+    opacity: 0.95;
+    transform: translate3d(var(--fly-sx, 0px), var(--fly-sy, 170px), 0) scale(0.84) rotate(var(--fly-srot, -16deg));
   }
-  48% {
+  45% {
     opacity: 1;
-    transform: perspective(900px) translate3d(calc(var(--fly-sx, 0px) * 0.25), calc(var(--fly-sy, 170px) * 0.16 - 52px), 0) scale(1.22) rotate(var(--fly-mrot, 10deg)) rotateX(-12deg) rotateY(var(--fly-ry, 14deg));
+    transform: translate3d(calc(var(--fly-sx, 0px) * 0.28), calc(var(--fly-sy, 170px) * 0.2 - 42px), 0) scale(1.16) rotate(var(--fly-mrot, 10deg));
   }
   82% {
     opacity: 1;
-    transform: perspective(900px) translate3d(0px, 2px, 0) scale(0.96) rotate(var(--fly-erot, 4deg)) rotateX(0deg);
+    transform: translate3d(0px, 2px, 0) scale(0.97) rotate(var(--fly-erot, 4deg));
   }
   100% {
     opacity: 0.98;
-    transform: perspective(900px) translate3d(0px, 0px, 0) scale(1) rotate(var(--fly-erot, 4deg)) rotateX(0deg);
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(var(--fly-erot, 4deg));
   }
 }
 
 @keyframes cardThrowTrail {
   0% {
-    opacity: 0.55;
-    transform: perspective(900px) translate3d(var(--fly-sx, 0px), var(--fly-sy, 170px), 0) scale(0.78) rotate(var(--fly-srot, -16deg));
+    opacity: 0.36;
+    transform: translate3d(var(--fly-sx, 0px), var(--fly-sy, 170px), 0) scale(0.8) rotate(var(--fly-srot, -16deg));
   }
   65% {
-    opacity: 0.2;
-    transform: perspective(900px) translate3d(calc(var(--fly-sx, 0px) * 0.18), calc(var(--fly-sy, 170px) * 0.12 - 36px), 0) scale(1.06) rotate(var(--fly-mrot, 10deg));
+    opacity: 0.14;
+    transform: translate3d(calc(var(--fly-sx, 0px) * 0.22), calc(var(--fly-sy, 170px) * 0.16 - 30px), 0) scale(1.06) rotate(var(--fly-mrot, 10deg));
   }
   100% {
     opacity: 0;
-    transform: perspective(900px) translate3d(0px, 0px, 0) scale(0.95) rotate(var(--fly-erot, 4deg));
+    transform: translate3d(0px, 0px, 0) scale(0.96) rotate(var(--fly-erot, 4deg));
   }
 }
 
 @keyframes impactShockwave {
   0% {
-    opacity: 0.9;
-    transform: translate(-50%, -50%) scale(0.45);
-    border-width: 6px;
+    opacity: 0.85;
+    transform: translate3d(-50%, -50%, 0) scale(0.5);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1.85);
-    border-width: 1px;
+    transform: translate3d(-50%, -50%, 0) scale(1.85);
   }
 }
 
 @keyframes cardDrawFlight {
   0% {
-    opacity: 0.96;
-    transform: perspective(850px) translate3d(0px, 0px, 0) scale(0.95) rotate(0deg) rotateY(0deg);
+    opacity: 0.95;
+    transform: translate3d(0px, 0px, 0) scale(0.95) rotate(0deg);
   }
   45% {
     opacity: 1;
-    transform: perspective(850px) translate3d(calc(var(--fly-ex, 0px) * 0.48), calc(var(--fly-ey, 180px) * 0.38 - 34px), 0) scale(1.12) rotate(var(--fly-mrot, -12deg)) rotateY(22deg);
+    transform: translate3d(calc(var(--fly-ex, 0px) * 0.48), calc(var(--fly-ey, 180px) * 0.38 - 28px), 0) scale(1.08) rotate(var(--fly-mrot, -10deg));
   }
   100% {
-    opacity: 0.18;
-    transform: perspective(850px) translate3d(var(--fly-ex, 0px), var(--fly-ey, 180px), 0) scale(0.76) rotate(var(--fly-erot, 12deg)) rotateY(0deg);
+    opacity: 0.15;
+    transform: translate3d(var(--fly-ex, 0px), var(--fly-ey, 180px), 0) scale(0.76) rotate(var(--fly-erot, 10deg));
   }
 }
 
@@ -436,17 +423,17 @@
 
 @keyframes drawArrowBounce {
   0%, 100% {
-    transform: translate(-50%, 0);
+    transform: translate3d(-50%, 0, 0);
   }
   50% {
-    transform: translate(-50%, -7px);
+    transform: translate3d(-50%, -7px, 0);
   }
 }
 
 @keyframes modalPopIn {
   0% {
     opacity: 0;
-    transform: scale(0.86) translate3d(0, 22px, 0);
+    transform: scale(0.88) translate3d(0, 18px, 0);
   }
   70% {
     opacity: 1;
@@ -459,22 +446,23 @@
 }
 
 .animate-card-throw {
-  animation: cardThrowFlight 980ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cardThrowFlight 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .animate-card-trail {
-  animation: cardThrowTrail 920ms cubic-bezier(0.24, 1, 0.36, 1) forwards;
+  animation: cardThrowTrail 660ms cubic-bezier(0.24, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .animate-impact-ring {
-  animation: impactShockwave 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  border-width: 4px;
+  animation: impactShockwave 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .animate-card-draw {
-  animation: cardDrawFlight 840ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cardDrawFlight 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
@@ -488,7 +476,7 @@
 }
 
 .animate-modal-pop {
-  animation: modalPopIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Victory confetti flutter & firework spark bursts */
@@ -620,6 +608,91 @@
   }
 }
 
+/* Distinct Victory Card showcase & smooth screen transitions */
+@keyframes screenEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes victoryCardEntrance {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 36px, -60px) scale(0.55) rotateX(34deg) rotateZ(-8deg);
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, -10px, 20px) scale(1.08) rotateX(-8deg) rotateZ(2.5deg);
+  }
+  78% {
+    transform: perspective(900px) translate3d(0, 3px, 0) scale(0.98) rotateX(3deg) rotateZ(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, 0, 0) scale(1) rotateX(0deg) rotateZ(0deg);
+  }
+}
+
+@keyframes victoryCardFloat {
+  0%, 100% {
+    transform: perspective(900px) translate3d(0, 0, 0) rotateY(-4deg) rotateZ(-1deg);
+  }
+  50% {
+    transform: perspective(900px) translate3d(0, -9px, 14px) rotateY(4deg) rotateZ(1deg) scale(1.03);
+  }
+}
+
+@keyframes victorySheenSweep {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  55%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes victoryRaysSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.animate-screen-enter {
+  animation: screenEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-victory-card {
+  animation:
+    victoryCardEntrance 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    victoryCardFloat 3.6s ease-in-out 820ms infinite;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.animate-victory-sheen {
+  animation: victorySheenSweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-victory-rays {
+  animation: victoryRaysSpin 18s linear infinite;
+  will-change: transform;
+}
+
 .animate-trophy-glow {
   animation: trophyGlowPulse 2.4s ease-in-out infinite;
 }
@@ -670,7 +743,11 @@
   .animate-seat-ember,
   .animate-seat-badge,
   .animate-shrink-bar,
-  .animate-rotate-phone {
+  .animate-rotate-phone,
+  .animate-screen-enter,
+  .animate-victory-card,
+  .animate-victory-sheen,
+  .animate-victory-rays {
     animation: none;
   }
 }

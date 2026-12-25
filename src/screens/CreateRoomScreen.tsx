@@ -15,6 +15,12 @@ import {
 } from '../engine/deckConfig';
 import type { ArenaThemeId, BotDifficulty, GameMode, RoomSettings } from '../engine/types';
 
+import {
+  getEnvServerUrl,
+  getSavedServerUrl,
+  isNativeRuntime,
+} from '../network/wsClient';
+
 interface CreateRoomScreenProps {
   arenaTheme: ArenaThemeId;
   initialMode?: GameMode;
@@ -22,7 +28,7 @@ interface CreateRoomScreenProps {
   isConnecting?: boolean;
   error?: string | null;
   onBack: () => void;
-  onConfirm: (settings: RoomSettings) => void;
+  onConfirm: (settings: RoomSettings, serverUrl?: string) => void;
 }
 
 const MODE_VISUALS: Record<
@@ -61,22 +67,38 @@ const MODE_VISUALS: Record<
   },
 };
 
-const MODE_ICON_IMG: Record<'crown' | 'skull' | 'bolt' | 'flag' | 'bot', string> = {
-  crown: '/assets/ui/mode_classic.jpg',
-  skull: '/assets/ui/mode_extreme.jpg',
-  bolt: '/assets/ui/mode_speed.jpg',
-  flag: '/assets/ui/mode_team.jpg',
-  bot: '/assets/ui/mode_bot.jpg',
+const MODE_3D_IMG: Record<'crown' | 'skull' | 'bolt' | 'flag' | 'bot', { src: string; rim: string; lip: string }> = {
+  crown: { src: '/assets/ui/mode_3d_classic.jpg', rim: '#BFDBFE', lip: '#172554' },
+  skull: { src: '/assets/ui/mode_3d_extreme.jpg', rim: '#FED7AA', lip: '#450A0A' },
+  bolt: { src: '/assets/ui/mode_3d_speed.jpg', rim: '#E9D5FF', lip: '#2E1065' },
+  flag: { src: '/assets/ui/mode_3d_team.jpg', rim: '#BAE6FD', lip: '#082F49' },
+  bot: { src: '/assets/ui/mode_3d_bot.jpg', rim: '#A5F3FC', lip: '#083344' },
 };
 
 function ModeIcon({ type }: { type: 'crown' | 'skull' | 'bolt' | 'flag' | 'bot' }) {
+  const cfg = MODE_3D_IMG[type];
   return (
-    <img
-      src={MODE_ICON_IMG[type]}
-      alt={type}
-      className="w-11 h-11 rounded-xl object-cover select-none pointer-events-none"
-      draggable={false}
-    />
+    <div
+      className="relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl overflow-hidden border-[2px] shrink-0 bg-[#120821]"
+      style={{
+        borderColor: cfg.rim,
+        boxShadow: `0 4px 0 ${cfg.lip}, 0 6px 14px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.55)`,
+      }}
+    >
+      <img
+        src={cfg.src}
+        alt={type}
+        loading="eager"
+        decoding="async"
+        className="w-full h-full object-cover object-center select-none pointer-events-none block"
+        draggable={false}
+      />
+      {/* Curved glossy 3D glass highlight across top edge */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-[42%] bg-gradient-to-b from-white/28 to-transparent rounded-b-[45%]"
+        aria-hidden="true"
+      />
+    </div>
   );
 }
 
@@ -129,6 +151,8 @@ export function CreateRoomScreen({
     botCount: isOfflineBotMode ? 3 : 0,
     maxPlayers: 4,
   });
+  const [serverUrl, setServerUrl] = useState(() => getSavedServerUrl() || getEnvServerUrl());
+  const nativeApp = isNativeRuntime();
 
   const update = <K extends keyof RoomSettings>(key: K, val: RoomSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: val }));
@@ -148,10 +172,10 @@ export function CreateRoomScreen({
   const estimated = estimateMatchDurationMinutes(settings);
 
   return (
-    <div className="relative min-h-full w-full flex flex-col">
+    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
       <ArenaBackdrop themeId={arenaTheme} />
 
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto">
+      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto shrink-0">
         <button
           type="button"
           onClick={onBack}
@@ -169,11 +193,11 @@ export function CreateRoomScreen({
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-10">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-10">
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onConfirm(settings);
+            onConfirm(settings, isOfflineBotMode ? undefined : serverUrl.trim() || undefined);
           }}
           className="space-y-6"
         >
@@ -210,9 +234,7 @@ export function CreateRoomScreen({
                       borderColor: active ? '#FFD426' : vis.border,
                     }}
                   >
-                    <div className="w-11 h-11 rounded-xl bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
-                      <ModeIcon type={vis.icon} />
-                    </div>
+                    <ModeIcon type={vis.icon} />
                     <div className="flex-1 min-w-0">
                       <div className="font-display font-extrabold italic text-base sm:text-lg text-white leading-tight drop-shadow-[0_2px_0_rgba(0,0,0,0.45)]">
                         {meta.name.toUpperCase()}
@@ -409,9 +431,27 @@ export function CreateRoomScreen({
                   />
                 )}
 
+                <div className="space-y-1.5 pt-1 border-t border-white/10">
+                  <label htmlFor="createServerUrl" className="block text-xs font-bold text-[#E9D5FF]">
+                    Server Address {nativeApp ? '(Required in APK)' : '(Optional LAN / Remote)'}
+                  </label>
+                  <input
+                    id="createServerUrl"
+                    type="text"
+                    value={serverUrl}
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    placeholder="e.g. http://192.168.1.5:3000"
+                    className="w-full h-10 px-3 rounded-xl bg-[#100821] border-2 border-[#6D28D9] font-mono text-xs text-[#34D8FF] focus:border-[#FFD426] focus:outline-none"
+                  />
+                </div>
+
                 <div className="flex items-start gap-2 text-xs text-[#C4B5FD]/75">
                   <Shield className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>Join via QR code, Room Code, or host address. Hidden hands stay private.</span>
+                  <span>
+                    {nativeApp
+                      ? 'APK has no built-in server. Enter your host PC/Wi-Fi IP or live game server URL to play multiplayer.'
+                      : 'Join via QR code, Room Code, or host address. Hidden hands stay private.'}
+                  </span>
                 </div>
               </div>
             ) : (

@@ -76,9 +76,14 @@ export interface PlayerStats {
   xp: number;
 }
 
+export type CardSnapPack = 'classic' | 'wooden' | 'crisp_foil' | 'arcade_pop';
+export type PowerFxPack = 'arcade' | 'cosmic' | 'cinematic' | 'retro_8bit';
+
 export interface GameSettings {
   musicVolume: number; // 0-1
   sfxVolume: number; // 0-1
+  cardSnapPack: CardSnapPack;
+  powerFxPack: PowerFxPack;
   haptics: boolean;
   reducedMotion: boolean;
   colorblindPatterns: boolean;

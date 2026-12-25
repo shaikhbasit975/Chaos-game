@@ -43,6 +43,8 @@ export const DEFAULT_STATS: PlayerStats = {
 export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.25,
   sfxVolume: 0.65,
+  cardSnapPack: 'classic',
+  powerFxPack: 'arcade',
   haptics: true,
   reducedMotion: false,
   colorblindPatterns: true,

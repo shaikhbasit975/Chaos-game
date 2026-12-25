@@ -33,6 +33,7 @@ import type {
 import { makeActionId, wsClient } from './network/wsClient';
 import { storage } from './utils/storage';
 import { sound } from './utils/sound';
+import { preloadGameAssets } from './utils/assetPreloader';
 import { SplashScreen } from './screens/SplashScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { CreateRoomScreen } from './screens/CreateRoomScreen';
@@ -114,17 +115,35 @@ export default function App() {
     }
   }, []);
 
-  // Configure sound & reduced motion
+  // Preload all cards, 3D crown, 3D mode icons & avatars immediately on boot
   useEffect(() => {
-    sound.configure({ sfxVolume: settings.sfxVolume, haptics: settings.haptics });
+    preloadGameAssets();
+  }, []);
+
+  // Configure sound (SFX, audio packs + background music) & reduced motion
+  useEffect(() => {
+    sound.configure({
+      sfxVolume: settings.sfxVolume,
+      musicVolume: settings.musicVolume,
+      haptics: settings.haptics,
+      cardSnapPack: settings.cardSnapPack,
+      powerFxPack: settings.powerFxPack,
+    });
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
   }, [settings]);
 
-  // Sync body state for accessibility & automated checks
+  // Sync background music track mood & body state per screen
   useEffect(() => {
-    if (screen === 'arena') document.body.dataset.state = 'playing';
-    else if (screen === 'results') document.body.dataset.state = 'gameover';
-    else document.body.dataset.state = 'title';
+    if (screen === 'arena') {
+      document.body.dataset.state = 'playing';
+      sound.setMusicMode('arena');
+    } else if (screen === 'results') {
+      document.body.dataset.state = 'gameover';
+      sound.setMusicMode('results');
+    } else {
+      document.body.dataset.state = 'title';
+      sound.setMusicMode('menu');
+    }
   }, [screen]);
 
   const activeView: ClientGameView | null = useMemo(() => {
@@ -428,11 +447,11 @@ export default function App() {
   }, [startOfflineBotMatch]);
 
   // Multiplayer actions
-  const handleCreateRoom = async (roomSettings: RoomSettings) => {
+  const handleCreateRoom = async (roomSettings: RoomSettings, serverUrl?: string) => {
     setNetError(null);
     setIsConnecting(true);
     try {
-      await wsClient.connect();
+      await wsClient.connect(serverUrl);
       wsClient.send({
         type: 'create_room',
         settings: roomSettings,
@@ -676,6 +695,7 @@ export default function App() {
           xpEarned={lastXpEarned}
           isMultiplayer={isMultiplayer}
           isHost={!isMultiplayer || hostPlayer?.id === mpSelfId}
+          reducedMotion={settings.reducedMotion}
           onPlayAgain={handleRematch}
           onReturnHome={handleLeaveToHome}
         />
@@ -844,7 +864,9 @@ export default function App() {
 
   return (
     <>
-      {content}
+      <div key={screen} className="w-full h-[100dvh] overflow-hidden animate-screen-enter">
+        {content}
+      </div>
       <OrientationGuard />
     </>
   );

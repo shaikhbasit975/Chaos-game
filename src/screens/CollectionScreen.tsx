@@ -20,10 +20,10 @@ export function CollectionScreen({
   onBack,
 }: CollectionScreenProps) {
   return (
-    <div className="relative min-h-full w-full flex flex-col">
+    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
       <ArenaBackdrop themeId={arenaTheme} />
 
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto">
+      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto shrink-0">
         <button
           type="button"
           onClick={onBack}
@@ -38,7 +38,7 @@ export function CollectionScreen({
         <div className="w-20" />
       </header>
 
-      <main className="relative z-10 flex-1 w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-10 space-y-8">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-10 space-y-6">
         <section className="space-y-3">
           <h2 className="font-display font-bold text-lg text-[#F8F7FC]">Arena Themes</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

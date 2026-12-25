@@ -3,6 +3,12 @@ import { ArrowLeft, Lock, RefreshCw, Wifi } from 'lucide-react';
 import { ArenaBackdrop } from '../components/ArenaBackdrop';
 import { MODE_META } from '../engine/deckConfig';
 import type { ArenaThemeId, PublicRoomListing } from '../engine/types';
+import {
+  getEnvServerUrl,
+  getSavedServerUrl,
+  isNativeRuntime,
+  wsClient,
+} from '../network/wsClient';
 
 interface JoinRoomScreenProps {
   arenaTheme: ArenaThemeId;
@@ -23,14 +29,20 @@ export function JoinRoomScreen({
 }: JoinRoomScreenProps) {
   const [code, setCode] = useState(initialCode.toUpperCase());
   const [pin, setPin] = useState('');
-  const [hostUrl, setHostUrl] = useState('');
+  const [hostUrl, setHostUrl] = useState(() => getSavedServerUrl() || getEnvServerUrl());
   const [rooms, setRooms] = useState<PublicRoomListing[]>([]);
   const [loading, setLoading] = useState(false);
+  const nativeApp = isNativeRuntime();
 
   const loadRooms = useCallback(async () => {
+    const base = wsClient.resolveHttpBaseUrl(hostUrl.trim() || undefined);
+    if (!base) {
+      setRooms([]);
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetch('/api/rooms');
+      const res = await fetch(`${base}/api/rooms`);
       if (res.ok) {
         const data = (await res.json()) as { rooms: PublicRoomListing[] };
         setRooms(data.rooms ?? []);
@@ -40,7 +52,7 @@ export function JoinRoomScreen({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hostUrl]);
 
   useEffect(() => {
     loadRooms();
@@ -57,10 +69,10 @@ export function JoinRoomScreen({
   };
 
   return (
-    <div className="relative min-h-full w-full flex flex-col">
+    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
       <ArenaBackdrop themeId={arenaTheme} />
 
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto">
+      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-4xl w-full mx-auto shrink-0">
         <button
           type="button"
           onClick={onBack}
@@ -82,7 +94,7 @@ export function JoinRoomScreen({
         </button>
       </header>
 
-      <main className="relative z-10 flex-1 w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-4xl mx-auto px-4 sm:px-8 py-4 pb-8 grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
         <form
           onSubmit={handleSubmit}
           className="md:col-span-5 bg-[#211633]/92 border-[3px] border-[#100D1C] shadow-[0_6px_0_#100D1C] rounded-3xl p-5 space-y-4"
@@ -130,15 +142,15 @@ export function JoinRoomScreen({
 
           <div className="space-y-1.5">
             <label htmlFor="hostUrl" className="block text-xs font-bold text-[#F8F7FC]/75">
-              Host IP / URL (LAN fallback)
+              Server Address {nativeApp ? '(Required in APK)' : '(LAN / Remote)'}
             </label>
             <input
               id="hostUrl"
               type="text"
               value={hostUrl}
               onChange={(e) => setHostUrl(e.target.value)}
-              placeholder="Leave blank for this server"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#100D1C] border-2 border-[#3A2B55] font-mono text-xs text-[#F8F7FC] focus:border-[#34D8FF] focus:outline-none"
+              placeholder={nativeApp ? 'e.g. http://192.168.1.5:3000' : 'Leave blank for this server'}
+              className="w-full h-10 px-3.5 rounded-xl bg-[#100D1C] border-2 border-[#3A2B55] font-mono text-xs text-[#34D8FF] focus:border-[#34D8FF] focus:outline-none"
             />
           </div>
 

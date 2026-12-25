@@ -47,7 +47,17 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          globIgnores: [
+            '**/aistudio/**',
+            '**/chaos_app_icon*',
+            '**/chaos_logo.png',
+            '**/mode_classic.jpg',
+            '**/mode_extreme.jpg',
+            '**/mode_speed.jpg',
+            '**/mode_team.jpg',
+            '**/mode_bot.jpg',
+          ],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },
         devOptions: {
           enabled: false,
