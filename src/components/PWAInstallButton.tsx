@@ -49,10 +49,10 @@ export function PWAInstallButton() {
       type="button"
       onClick={handleInstall}
       aria-label="Install Chaos Cards app"
-      className="tactile-btn h-11 px-3 rounded-xl bg-gradient-to-b from-[#FFE659] to-[#F59E0B] border-2 border-[#FFF7B2] shadow-[0_3px_0_#92400E] flex items-center gap-1.5 text-xs font-display font-extrabold text-[#16092B] cursor-pointer"
+      className="tactile-btn h-11 px-3 rounded-xl bg-gradient-to-b from-[#FFE659] to-[#F59E0B] border-2 border-[#FFF7B2] shadow-[0_3px_0_#92400E] flex items-center gap-1.5 text-xs font-display font-extrabold text-[#2C080F] cursor-pointer"
     >
       <Download className="w-4 h-4 stroke-[2.6]" />
-      <span className="hidden sm:inline">Install</span>
+      <span>Install</span>
     </button>
   );
 }

@@ -21,7 +21,7 @@ export interface CosmeticsState {
 export const DEFAULT_PROFILE: PlayerProfile = {
   nickname: 'Wildcard',
   avatarId: 'chaos_cat',
-  avatarColor: '#8B5CF6',
+  avatarColor: '#FA5878',
 };
 
 export const DEFAULT_STATS: PlayerStats = {
@@ -41,10 +41,8 @@ export const DEFAULT_STATS: PlayerStats = {
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  musicVolume: 0.25,
+  musicVolume: 0.4,
   sfxVolume: 0.65,
-  cardSnapPack: 'classic',
-  powerFxPack: 'arcade',
   haptics: true,
   reducedMotion: false,
   colorblindPatterns: true,

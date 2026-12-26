@@ -52,9 +52,10 @@ export type ServerToClientMsg =
       sessionToken: string;
       lobby: LobbyRoomView;
       game: ClientGameView | null;
+      serverNow?: number;
     }
   | { type: 'lobby_update'; lobby: LobbyRoomView }
-  | { type: 'game_state'; game: ClientGameView }
+  | { type: 'game_state'; game: ClientGameView; serverNow?: number }
   | { type: 'emote'; emote: QuickEmoteEvent }
   | { type: 'error'; message: string; code?: string }
   | { type: 'kicked'; message: string }

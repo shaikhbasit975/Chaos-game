@@ -10,8 +10,8 @@ export function QrCodeBox({ value, size = 148 }: { value: string; size?: number 
       width: size * 2,
       margin: 2,
       color: {
-        dark: '#100D1C',
-        light: '#F8F7FC',
+        dark: '#1C0D10',
+        light: '#FCFAF7',
       },
     })
       .then((url) => {
@@ -27,8 +27,8 @@ export function QrCodeBox({ value, size = 148 }: { value: string; size?: number 
 
   return (
     <div
-      className="rounded-xl bg-[#F8F7FC] border-[3px] border-[#100D1C] p-1.5 inline-flex items-center justify-center shrink-0"
-      style={{ width: size, height: size, boxShadow: '0 4px 0 #100D1C' }}
+      className="rounded-xl bg-[#FCFAF7] border-[3px] border-[#1C0D10] p-1.5 inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size, boxShadow: '0 4px 0 #1C0D10' }}
     >
       {dataUrl ? (
         <img
@@ -37,7 +37,7 @@ export function QrCodeBox({ value, size = 148 }: { value: string; size?: number 
           className="w-full h-full object-contain rounded-md"
         />
       ) : (
-        <span className="text-xs font-mono text-[#100D1C]/60">QR</span>
+        <span className="text-xs font-mono text-[#1C0D10]/60">QR</span>
       )}
     </div>
   );

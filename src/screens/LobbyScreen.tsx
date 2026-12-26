@@ -1,22 +1,12 @@
 import { useState } from 'react';
-import {
-  ArrowLeft,
-  Check,
-  Copy,
-  Play,
-  Plus,
-  Trash2,
-  UserX,
-  Wifi,
-} from 'lucide-react';
-import { ArenaBackdrop } from '../components/ArenaBackdrop';
+import { Check, Copy, Play, Plus, Share2, X } from 'lucide-react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { QrCodeBox } from '../components/QrCodeBox';
+import { GameButton, Panel, Screen } from '../components/ui';
 import { MODE_META, QUICK_EMOTES } from '../engine/deckConfig';
-import type { ArenaThemeId, LobbyRoomView, QuickEmoteEvent } from '../engine/types';
+import type { LobbyRoomView, QuickEmoteEvent } from '../engine/types';
 
-interface LobbyScreenProps {
-  arenaTheme: ArenaThemeId;
+export function LobbyScreen(p: {
   lobby: LobbyRoomView;
   selfId: string;
   recentEmotes: QuickEmoteEvent[];
@@ -25,262 +15,114 @@ interface LobbyScreenProps {
   onToggleReady: (ready: boolean) => void;
   onStart: () => void;
   onAddBot: () => void;
-  onRemoveBot: (botId: string) => void;
-  onKickPlayer: (playerId: string) => void;
-  onToggleTeam: (playerId: string) => void;
-  onSendEmote: (emoteId: string) => void;
-}
-
-export function LobbyScreen({
-  arenaTheme,
-  lobby,
-  selfId,
-  recentEmotes,
-  error,
-  onLeave,
-  onToggleReady,
-  onStart,
-  onAddBot,
-  onRemoveBot,
-  onKickPlayer,
-  onToggleTeam,
-  onSendEmote,
-}: LobbyScreenProps) {
+  onRemoveBot: (id: string) => void;
+  onKickPlayer: (id: string) => void;
+  onToggleTeam: (id: string) => void;
+  onSendEmote: (id: string) => void;
+}) {
+  const { lobby } = p;
   const [copied, setCopied] = useState(false);
-  const self = lobby.players.find((p) => p.id === selfId);
+  const self = lobby.players.find((x) => x.id === p.selfId);
   const isHost = Boolean(self?.isHost);
-  const isLocalWebView =
-    typeof window !== 'undefined' &&
-    window.location.hostname === 'localhost' &&
-    !window.location.port;
-  const qrValue = isLocalWebView
-    ? lobby.code
-    : `${window.location.origin}/?room=${lobby.code}`;
+  const waiting = lobby.players.filter((x) => !x.isBot && !x.isHost && !x.ready).length;
+  const canStart = lobby.players.length >= 2 && waiting === 0;
+  const empty = Math.max(0, lobby.settings.maxPlayers - lobby.players.length);
+  // A link only helps when the game is served from a real web address (not the Android app).
+  const joinUrl = window.location.hostname !== 'localhost' ? `${window.location.origin}/?room=${lobby.code}` : '';
 
-  const copyRoomCode = async () => {
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(lobby.code);
+      await navigator.clipboard.writeText(joinUrl || lobby.code);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      // Clipboard blocked
+      // clipboard blocked
     }
   };
 
-  const humanNotReady = lobby.players.some((p) => !p.isBot && !p.isHost && !p.ready);
-  const canStart = isHost && lobby.players.length >= 2 && !humanNotReady;
-  const emptySlots = Math.max(0, lobby.settings.maxPlayers - lobby.players.length);
+  const share = async () => {
+    const text = `Chaos Cards khelo! Join Room me ye code daalo: ${lobby.code}${joinUrl ? `\n${joinUrl}` : ''}`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    } catch {
+      // share sheet closed
+    }
+  };
 
   return (
-    <div className="relative h-[100dvh] w-full flex flex-col overflow-hidden">
-      <ArenaBackdrop themeId={arenaTheme} />
-
-      <header className="relative z-10 safe-top flex items-center justify-between px-4 sm:px-8 pb-2 max-w-5xl w-full mx-auto shrink-0">
-        <button
-          type="button"
-          onClick={onLeave}
-          className="tactile-btn h-11 px-3.5 rounded-xl bg-gradient-to-b from-[#3B2168] to-[#1D0F38] border-2 border-[#A855F7] shadow-[0_3px_0_#120821] flex items-center gap-2 text-sm font-bold text-white cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Leave</span>
-        </button>
-
-        <div className="text-center">
-          <h1 className="font-display font-extrabold italic text-lg sm:text-2xl text-white truncate max-w-[200px] sm:max-w-none">
-            {lobby.settings.roomName}
-          </h1>
-          <div className="text-xs font-semibold text-[#C4B5FD]">
-            {MODE_META[lobby.settings.mode].name} · {lobby.settings.startingCards} cards · {lobby.settings.turnDurationSec}s
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={copyRoomCode}
-          className="tactile-btn h-11 px-3.5 rounded-xl bg-gradient-to-b from-[#3B2168] to-[#1D0F38] border-2 border-[#FFD426] flex items-center gap-2 text-xs font-mono font-bold text-[#FFD426] cursor-pointer"
-        >
-          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-          <span>{copied ? 'COPIED' : lobby.code}</span>
-        </button>
-      </header>
-
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar w-full max-w-5xl mx-auto px-4 sm:px-8 py-4 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Lobby Player Slots panel matching reference */}
-        <section className="lg:col-span-7 relative panel-arcade rounded-3xl p-5 pt-7 space-y-5">
-          <div className="section-tab absolute -top-3.5 left-5">
-            <span>LOBBY PLAYER SLOTS</span>
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-[#FF477E]/25 border-2 border-[#FF477E] text-sm font-semibold text-white">
-              {error}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {lobby.players.map((p) => {
-              const latestEmote = recentEmotes.find((e) => e.playerId === p.id);
+    <Screen title={lobby.settings.roomName} onBack={p.onLeave} backLabel="Leave" right={<span className="self-center text-xs font-bold text-[#FDE3B5]">{lobby.players.length}/{lobby.settings.maxPlayers} players</span>}>
+      <div className="h-full max-w-[860px] mx-auto grid grid-cols-[1fr_260px] gap-3">
+        <Panel title={`${MODE_META[lobby.settings.mode].name} · ${lobby.settings.startingCards} cards · ${lobby.settings.turnDurationSec}s`} className="flex flex-col min-h-0 !p-3">
+          <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-2 gap-2">
+            {lobby.players.map((x) => {
+              const emote = p.recentEmotes.find((e) => e.playerId === x.id);
+              const team = lobby.settings.mode === 'team';
               return (
-                <div key={p.id} className="relative flex flex-col items-center text-center gap-1.5">
-                  {latestEmote && (
-                    <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-lg bg-[#FFD426] text-[#16092B] border-2 border-[#16092B] text-[11px] font-display font-extrabold whitespace-nowrap z-20">
-                      {latestEmote.label}
-                    </div>
-                  )}
-
-                  <CharacterAvatar
-                    avatarId={p.avatarId}
-                    color={p.avatarColor}
-                    size={68}
-                    activeTurn={p.isHost}
-                    isCrown={p.isHost}
-                  />
-
-                  <div className="font-display font-bold text-sm text-white max-w-[100px] truncate">
-                    {p.nickname}
-                  </div>
-
-                  {p.isHost ? (
-                    <span className="px-3 py-0.5 rounded-full bg-gradient-to-b from-[#FFE659] to-[#F59E0B] text-[#16092B] text-[11px] font-display font-extrabold">
-                      Host
-                    </span>
-                  ) : p.ready ? (
-                    <span className="px-3 py-0.5 rounded-full bg-gradient-to-b from-[#4ADE80] to-[#16A34A] text-[#052E16] text-[11px] font-display font-extrabold">
-                      Ready
-                    </span>
+                <div key={x.id} className="relative min-h-0 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-white/15 border-2 border-white/30 pop-in">
+                  <CharacterAvatar avatarId={x.avatarId} color={x.avatarColor} size={44} isCrown={x.isHost} />
+                  <div className="w-full px-1 text-center text-xs font-display font-extrabold truncate">{x.nickname}</div>
+                  {emote ? (
+                    <span className="text-[10px] font-extrabold rounded-full px-2 bg-[#FFD426] text-[#2C080F]">{emote.label}</span>
                   ) : (
-                    <span className="px-3 py-0.5 rounded-full bg-[#2E1065] text-[#C4B5FD] text-[11px] font-bold">
-                      Waiting
+                    <span className={`text-[10px] font-extrabold rounded-full px-2 ${x.isHost ? 'bg-[#FFD426] text-[#2C080F]' : x.ready ? 'bg-[#4ADE80] text-[#052E16]' : 'bg-[#670E1F] text-[#FDE3B5]'}`}>
+                      {x.isHost ? 'Host · Player' : x.isBot ? 'BOT' : x.ready ? 'Player · Ready' : 'Player · Waiting'}
                     </span>
                   )}
-
-                  {lobby.settings.mode === 'team' && (
-                    <button
-                      type="button"
-                      disabled={!isHost}
-                      onClick={() => onToggleTeam(p.id)}
-                      className={`tactile-btn h-8 px-3 rounded-full text-xs font-bold cursor-pointer ${
-                        p.teamId === 0 ? 'bg-[#38BDF8] text-[#082F49]' : 'bg-[#FF477E] text-white'
-                      }`}
-                    >
-                      Team {(p.teamId ?? 0) + 1}
+                  {team && (
+                    <button type="button" disabled={!isHost} onClick={() => p.onToggleTeam(x.id)} className={`text-[10px] font-extrabold rounded-full px-3 py-0.5 ${x.teamId === 0 ? 'bg-[#38BDF8] text-[#082F49]' : 'bg-[#FF477E]'}`}>
+                      Team {(x.teamId ?? 0) + 1}
                     </button>
                   )}
-
-                  {isHost && !p.isHost && (
-                    <button
-                      type="button"
-                      onClick={() => (p.isBot ? onRemoveBot(p.id) : onKickPlayer(p.id))}
-                      aria-label={`Remove ${p.nickname}`}
-                      className="tactile-btn h-8 px-3 rounded-full bg-[#2E1065] border border-[#FF477E]/60 text-xs font-bold text-[#FECDD3] hover:bg-[#FF477E] hover:text-white flex items-center gap-1 cursor-pointer"
-                    >
-                      {p.isBot ? <Trash2 className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
-                      <span>Remove</span>
+                  {isHost && !x.isHost && (
+                    <button type="button" aria-label={`Remove ${x.nickname}`} onClick={() => (x.isBot ? p.onRemoveBot(x.id) : p.onKickPlayer(x.id))} className="absolute right-1 top-1 w-6 h-6 rounded-full bg-[#FF477E] flex items-center justify-center">
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
               );
             })}
-
-            {Array.from({ length: emptySlots }).map((_, idx) => (
-              <div key={`empty_${idx}`} className="flex flex-col items-center text-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!isHost}
-                  onClick={onAddBot}
-                  aria-label="Add bot to open slot"
-                  className="tactile-btn w-[68px] h-[68px] rounded-full bg-[#120821] border-[3px] border-dashed border-[#A855F7]/70 flex items-center justify-center text-white hover:border-[#FFD426] hover:text-[#FFD426] disabled:opacity-50 cursor-pointer"
-                >
-                  <Plus className="w-7 h-7 stroke-[2.5]" />
-                </button>
-                <span className="text-xs font-bold text-[#C4B5FD]/75">
-                  {isHost ? 'Add Bot' : 'Invite'}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
-            <span className="text-xs font-bold text-[#C4B5FD]">Emotes:</span>
-            {QUICK_EMOTES.map((e) => (
-              <button
-                key={e.id}
-                type="button"
-                onClick={() => onSendEmote(e.id)}
-                className="tactile-btn h-10 px-4 rounded-full bg-[#2B1554] border-2 border-[#8B5CF6] text-xs font-display font-bold text-white hover:border-[#FFD426] hover:text-[#FFD426] cursor-pointer"
-              >
-                {e.label}
+            {Array.from({ length: empty }, (_, i) => (
+              <button key={i} type="button" disabled={!isHost} onClick={p.onAddBot} className="min-h-0 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#FB516D]/60 text-[#FDE3B5]">
+                <Plus className="w-6 h-6" />
+                <span className="text-[11px] font-bold">{isHost ? 'Add bot' : 'Open'}</span>
               </button>
             ))}
           </div>
-        </section>
-
-        {/* Room Join (PIN & QR) panel matching reference */}
-        <aside className="lg:col-span-5 space-y-5">
-          <div className="relative panel-arcade rounded-3xl p-5 pt-7">
-            <div className="section-tab absolute -top-3.5 left-5">
-              <span>ROOM JOIN (PIN & QR)</span>
-            </div>
-
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-3 min-w-0">
-                <div className="text-sm font-bold text-[#E9D5FF]">
-                  Room:{' '}
-                  <span className="font-display font-extrabold text-[#FFD426]">
-                    {lobby.settings.roomName}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Wifi className="w-5 h-5 text-[#4ADE80] shrink-0" />
-                  <span className="text-xs font-bold text-white whitespace-nowrap">ROOM ID:</span>
-                  <span className="font-mono font-extrabold text-2xl tracking-[0.14em] text-[#FFD426]">
-                    {lobby.code}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyRoomCode}
-                    aria-label="Copy Room ID"
-                    className="tactile-btn h-10 w-10 rounded-xl bg-[#FFD426] text-[#16092B] border-2 border-[#FFF7B2] shadow-[0_3px_0_#92400E] flex items-center justify-center cursor-pointer shrink-0"
-                  >
-                    {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                  </button>
-                </div>
-
-                {lobby.settings.isPrivate && (
-                  <div className="text-xs font-bold text-[#FF477E]">
-                    Private PIN required to join
-                  </div>
-                )}
-              </div>
-
-              <QrCodeBox value={qrValue} size={116} />
-            </div>
+          <div className="grid grid-cols-6 gap-1.5 pt-2">
+            {QUICK_EMOTES.map((e) => (
+              <GameButton key={e.id} tone="dark" className="h-8 text-[11px]" onClick={() => p.onSendEmote(e.id)}>{e.label}</GameButton>
+            ))}
           </div>
+        </Panel>
 
+        <Panel title="Room code" className="flex flex-col items-center gap-2 min-h-0 !p-3">
+          <div data-testid="room-code" className="font-mono font-extrabold text-4xl tracking-[.18em] text-[#FFD426]">{lobby.code}</div>
+          <div className="flex gap-2">
+          <GameButton tone="gold" className="h-9 px-3 text-xs" onClick={copy}>
+            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {copied ? 'COPIED' : joinUrl ? 'COPY LINK' : 'COPY CODE'}
+          </GameButton>
+            <GameButton tone="green" className="h-9 px-3 text-xs" onClick={share}>
+              <Share2 className="w-4 h-4" /> SHARE
+            </GameButton>
+          </div>
+          <div className="flex-1 min-h-0 flex items-center justify-center text-center">
+            {joinUrl ? <QrCodeBox value={joinUrl} size={104} /> : <p className="text-xs text-[#FDE3B5]">Friends tap <b>Join Room</b> and type this code.</p>}
+          </div>
+          {p.error && <p role="alert" className="text-xs font-bold text-[#FF7AA2] text-center line-clamp-2">{p.error}</p>}
           {isHost ? (
-            <button
-              type="button"
-              disabled={!canStart}
-              onClick={onStart}
-              className="tactile-btn btn-gloss-gold w-full h-14 rounded-full font-display font-extrabold italic text-xl flex items-center justify-center gap-2 disabled:opacity-45 cursor-pointer"
-            >
+            <GameButton tone="gold" className="gbtn-shine w-full h-12 text-lg italic shrink-0" disabled={!canStart} onClick={p.onStart}>
               <Play className="w-5 h-5 fill-current" />
-              <span>START MATCH</span>
-            </button>
+              {canStart ? 'START MATCH' : waiting ? `WAITING (${waiting})` : 'NEED 2+'}
+            </GameButton>
           ) : (
-            <button
-              type="button"
-              onClick={() => onToggleReady(!self?.ready)}
-              className={`tactile-btn w-full h-14 rounded-full font-display font-extrabold italic text-xl cursor-pointer ${
-                self?.ready ? 'btn-gloss-cyan' : 'btn-gloss-purple'
-              }`}
-            >
+            <GameButton tone={self?.ready ? 'green' : 'purple'} className="w-full h-12 text-lg italic shrink-0" onClick={() => p.onToggleReady(!self?.ready)}>
               {self?.ready ? 'READY!' : 'MARK READY'}
-            </button>
+            </GameButton>
           )}
-        </aside>
-      </main>
-    </div>
+        </Panel>
+      </div>
+    </Screen>
   );
 }

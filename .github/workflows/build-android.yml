@@ -95,9 +95,6 @@ jobs:
           if [ -f "$MANIFEST" ] && ! grep -q "android:screenOrientation" "$MANIFEST"; then
             sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
           fi
-          if [ -f "$MANIFEST" ] && ! grep -q "android:usesCleartextTraffic" "$MANIFEST"; then
-            sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
-          fi
           MAIN_ACT="android/app/src/main/java/com/chaoscards/game/MainActivity.java"
           cat <<'JAVA' > "$MAIN_ACT"
           package com.chaoscards.game;

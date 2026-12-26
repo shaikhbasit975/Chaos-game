@@ -13,6 +13,9 @@
     "test": "tsx --test src/engine/gameEngine.test.ts"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^6.0.0",
+    "@fontsource/jetbrains-mono": "^6.0.0",
+    "@fontsource/plus-jakarta-sans": "^6.0.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/qrcode": "^1.5.6",
@@ -22,7 +25,6 @@
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "mqtt": "^5.18.1",
-    "peerjs": "^1.5.5",
     "qrcode": "^1.5.4",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",

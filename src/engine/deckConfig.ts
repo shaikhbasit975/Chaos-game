@@ -423,9 +423,9 @@ export interface ArenaThemeMeta {
 export const ARENA_THEMES: ArenaThemeMeta[] = [
   {
     id: 'neon_underground',
-    name: 'Neon Underground',
-    subtitle: 'Velvet plum & electric edge lighting.',
-    image: '/src/assets/images/arena_neon_underground_1798027771814.jpg',
+    name: 'Royal Red',
+    subtitle: 'Crimson velvet & golden lights.',
+    image: '/assets/arena/neon_underground.jpg',
     bgBase: '#100D1C',
     accent: '#8B5CF6',
     unlockLevel: 1,
@@ -434,7 +434,7 @@ export const ARENA_THEMES: ArenaThemeMeta[] = [
     id: 'toxic_lab',
     name: 'Toxic Laboratory',
     subtitle: 'Dark slate hex grid & acid rim.',
-    image: '/src/assets/images/arena_toxic_lab_1798027773818.jpg',
+    image: '/assets/arena/toxic_lab.jpg',
     bgBase: '#0C1410',
     accent: '#D6FF43',
     unlockLevel: 1,
@@ -443,7 +443,7 @@ export const ARENA_THEMES: ArenaThemeMeta[] = [
     id: 'frozen_kingdom',
     name: 'Frozen Kingdom',
     subtitle: 'Obsidian cavern & ice crystal frame.',
-    image: '/src/assets/images/arena_frozen_kingdom_1798027772047.jpg',
+    image: '/assets/arena/frozen_kingdom.jpg',
     bgBase: '#0A1420',
     accent: '#34D8FF',
     unlockLevel: 1,
@@ -485,7 +485,7 @@ export const CARD_BACKS: CardBackMeta[] = [
   {
     id: 'chaos_crown',
     name: 'Chaos Crown',
-    image: '/src/assets/images/card_back_chaos_1798027772856.jpg',
+    image: '/assets/cards/card_back.jpg',
     accent: '#D6FF43',
   },
   {

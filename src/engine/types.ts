@@ -40,7 +40,7 @@ export type CardBackId = 'chaos_crown' | 'electric_grid' | 'acid_hazard' | 'roya
 
 export interface RoomSettings {
   roomName: string;
-  maxPlayers: number; // 2-8
+  maxPlayers: number; // 2-4
   mode: GameMode;
   startingCards: 5 | 7 | 10;
   turnDurationSec: number; // 5-45
@@ -76,14 +76,9 @@ export interface PlayerStats {
   xp: number;
 }
 
-export type CardSnapPack = 'classic' | 'wooden' | 'crisp_foil' | 'arcade_pop';
-export type PowerFxPack = 'arcade' | 'cosmic' | 'cinematic' | 'retro_8bit';
-
 export interface GameSettings {
   musicVolume: number; // 0-1
   sfxVolume: number; // 0-1
-  cardSnapPack: CardSnapPack;
-  powerFxPack: PowerFxPack;
   haptics: boolean;
   reducedMotion: boolean;
   colorblindPatterns: boolean;

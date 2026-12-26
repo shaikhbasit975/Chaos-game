@@ -2,9 +2,9 @@
   "appId": "com.chaoscards.game",
   "appName": "Chaos Cards",
   "webDir": "dist",
-  "backgroundColor": "#100D1C",
+  "backgroundColor": "#1C0D10",
   "android": {
-    "allowMixedContent": true,
+    "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false
   },

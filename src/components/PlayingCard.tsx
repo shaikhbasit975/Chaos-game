@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { CARD_BACKS, CARD_META, COLOR_META } from '../engine/deckConfig';
 import type { CardBackId, CardKind, GameCard, PlayableColor } from '../engine/types';
 
@@ -154,6 +153,20 @@ const SUIT_RING_HEX: Record<PlayableColor, string> = {
   yellow: '#FACC15',
 };
 
+export const CARD_SIZE = {
+  xs: { w: 40, h: 58 },
+  sm: { w: 58, h: 84 },
+  md: { w: 72, h: 104 },
+  lg: { w: 96, h: 140 },
+} as const;
+
+const CARD_SIZE_CLASS = {
+  xs: 'w-10 h-[58px] rounded-lg',
+  sm: 'w-[58px] h-[84px] rounded-lg',
+  md: 'w-[72px] h-[104px] rounded-xl',
+  lg: 'w-24 h-[140px] rounded-2xl',
+} as const;
+
 export function CardBackView({
   cardBackId = 'chaos_crown',
   size = 'md',
@@ -166,47 +179,22 @@ export function CardBackView({
   className?: string;
 }) {
   const meta = CARD_BACKS.find((b) => b.id === cardBackId) ?? CARD_BACKS[0];
-  const dims =
-    size === 'lg'
-      ? 'w-24 h-36 sm:w-28 sm:h-42 rounded-2xl'
-      : size === 'md'
-        ? 'w-20 h-29 sm:w-24 sm:h-35 rounded-xl'
-        : 'w-12 h-18 rounded-lg';
+  const dims = CARD_SIZE_CLASS[size];
 
   const imgSrc = cardBackId !== 'chaos_crown' && meta.image ? meta.image : '/assets/cards/card_back.jpg';
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [imgSrc]);
 
   return (
     <div
-      className={`relative overflow-hidden shrink-0 bg-gradient-to-br from-[#4C1D95] via-[#2E1065] to-[#120624] border-2 border-[#FFD426] ${dims} ${
+      className={`relative overflow-hidden shrink-0 ${dims} ${
         stacked ? 'deck-stack-shadow' : 'card-surface'
       } ${className}`}
     >
-      {!imgFailed ? (
-        <img
-          src={imgSrc}
-          alt="Chaos Cards deck back"
-          loading="eager"
-          decoding="async"
-          fetchPriority={size === 'lg' ? 'high' : 'auto'}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-center select-none pointer-events-none block"
-          draggable={false}
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <img
-            src="/assets/ui/crown_3d.png"
-            alt="Chaos crown"
-            className="w-2/3 h-auto object-contain opacity-95"
-            draggable={false}
-          />
-        </div>
-      )}
+      <img
+        src={imgSrc}
+        alt="Chaos Cards deck back"
+        className="w-full h-full object-fill select-none pointer-events-none"
+        draggable={false}
+      />
     </div>
   );
 }
@@ -279,11 +267,6 @@ export function PlayingCard({
   const artSrc = getCardArtPath(card);
   const familyKey: PlayableColor | 'wild' = isWild ? 'wild' : (card.color as PlayableColor);
   const suitStyle = SUIT_BORDER_STYLE[familyKey];
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [artSrc]);
 
   // Colored basic action cards (Skip/Reverse/Draw2) share one artwork each; when
   // dealt in a different suit color, apply a subtle tint wash so players
@@ -292,14 +275,7 @@ export function PlayingCard({
     !isWild && !isNumber && DEFAULT_ACTION_COLOR[card.kind] !== card.color;
   const suitColor = !isWild ? (card.color as PlayableColor) : null;
 
-  const sizeClass =
-    size === 'lg'
-      ? 'w-[108px] h-[160px] sm:w-[122px] sm:h-[181px] rounded-2xl'
-      : size === 'md'
-        ? 'w-[84px] h-[125px] sm:w-[94px] sm:h-[140px] rounded-xl'
-        : size === 'sm'
-          ? 'w-[64px] h-[95px] rounded-xl'
-          : 'w-[48px] h-[71px] rounded-lg';
+  const sizeClass = CARD_SIZE_CLASS[size];
 
   const InteractiveTag = onClick ? 'button' : 'div';
   const ariaLabel = `${isWild ? 'Wild' : colorMeta!.name} ${meta.name}${isNumber ? ` ${card.value}` : ''}`;
@@ -324,44 +300,26 @@ export function PlayingCard({
         'group relative block overflow-hidden select-none shrink-0 border-[2.5px] bg-[#140826]',
         sizeClass,
         selected
-          ? '-translate-y-6 scale-105 z-30 ring-[2px] ring-[#FFF57A] card-surface-playable card-tactile-physics'
+          ? 'ring-[3px] ring-[#FFF57A] card-surface-playable cursor-pointer'
           : playable && onClick
-            ? 'hover:-translate-y-3.5 hover:scale-[1.06] hover:z-20 cursor-pointer card-surface-playable card-tactile-physics'
+            ? 'cursor-pointer card-surface-playable'
             : dimmed
-              ? 'card-surface opacity-45 grayscale-[38%] transition-opacity duration-150'
+              ? 'card-surface brightness-[.55] grayscale-[38%]'
               : 'card-surface',
         onClick ? 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD426]' : '',
+        meta.category === 'power' && !dimmed && size !== 'xs' ? 'card-power' : '',
+        playable && onClick && !selected ? 'card-ready' : '',
         className,
       ].join(' ')}
       style={cssVars}
     >
-      {/* Full-bleed crisp aspect-matched illustrated card art with instant fallback */}
-      {!imgFailed ? (
-        <img
-          src={artSrc}
-          alt={ariaLabel}
-          loading="eager"
-          decoding="async"
-          fetchPriority={size === 'lg' ? 'high' : 'auto'}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-center select-none pointer-events-none block"
-          draggable={false}
-        />
-      ) : (
-        <div
-          className="w-full h-full flex flex-col items-center justify-center p-1.5 text-center gap-1"
-          style={{
-            background: isWild
-              ? 'linear-gradient(155deg, #9333EA 0%, #3B0764 55%, #16092B 100%)'
-              : `linear-gradient(155deg, ${SUIT_RING_HEX[card.color as PlayableColor]} 0%, ${suitStyle.edge} 85%)`,
-          }}
-        >
-          <ColorEmblem color={familyKey} size={size === 'lg' ? 36 : size === 'md' ? 28 : 20} />
-          <span className="font-display font-extrabold italic text-white leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.65)]" style={{ fontSize: isNumber ? (size === 'lg' ? 34 : 24) : 11 }}>
-            {isNumber ? card.value : meta.shortLabel}
-          </span>
-        </div>
-      )}
+      {/* Full-bleed high-resolution illustrated card art */}
+      <img
+        src={artSrc}
+        alt={ariaLabel}
+        className="w-full h-full object-fill select-none pointer-events-none block"
+        draggable={false}
+      />
 
       {/* Suit color tint wash only when an action card is dealt in a non-default color */}
       {needsSuitTint && suitColor && (
@@ -374,7 +332,7 @@ export function PlayingCard({
 
       {/* Custom metallic card family emblem medallion (top-right corner) */}
       {(size === 'lg' || size === 'md' || needsSuitTint || colorblindPatterns) && size !== 'xs' && (
-        <div className="absolute top-1.5 right-1.5 z-10 pointer-events-none">
+        <div className="absolute top-1 right-1 z-10 pointer-events-none">
           <CardFamilyMedallion color={familyKey} size={medallionSize} />
         </div>
       )}

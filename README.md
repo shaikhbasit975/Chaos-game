@@ -12,6 +12,12 @@ This workspace runs a full-stack **React 19 + TypeScript + Tailwind CSS + Expres
 - Real WebSocket multiplayer server (`server.ts`) with room codes, optional private PINs, QR code join links (`qrcode`), session-token reconnection, duplicate action prevention, and strict hidden-hand privacy.
 - **Platform Limitation:** Because this is a web/Node.js runtime rather than a native Android/iOS Flutter build, native mDNS/DNS-SD zero-config LAN discovery and Android mobile-hotspot AP APIs are not available directly in browsers. Players join via the live Open Tables list, QR join URL, Room Code, or manual local Host IP/URL fallback.
 
+## Multiplayer (Create / Join Room)
+
+- **Default, no server needed (works in the APK):** the host's app is the game server. Guests reach it through public MQTT-over-WSS relays with end-to-end encryption (ECDH + AES-GCM). The host must keep the app open and every device needs internet.
+- **Public relays have no uptime guarantee.** For production, run `npm run start` on your own server and build with `VITE_SERVER_URL=https://your-server`, or use your own broker with `VITE_RELAY_URLS=wss://your-broker` (comma-separated).
+- All players need the same app version.
+
 ## Scripts
 
 - `npm run dev` — Starts the Express + WebSocket + Vite dev server on port `3000`.

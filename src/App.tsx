@@ -30,10 +30,12 @@ import type {
   QuickEmoteEvent,
   RoomSettings,
 } from './engine/types';
-import { makeActionId, p2pClient } from './network/p2pRoomClient';
+import { makeActionId, net } from './network/client';
+import { music } from './utils/music';
+import { Stage } from './components/Stage';
+import { ArenaBackdrop } from './components/ArenaBackdrop';
 import { storage } from './utils/storage';
 import { sound } from './utils/sound';
-import { preloadGameAssets } from './utils/assetPreloader';
 import { SplashScreen } from './screens/SplashScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { CreateRoomScreen } from './screens/CreateRoomScreen';
@@ -97,7 +99,8 @@ export default function App() {
   const [lobby, setLobby] = useState<LobbyRoomView | null>(null);
   const [mpGameView, setMpGameView] = useState<ClientGameView | null>(null);
   const [mpSelfId, setMpSelfId] = useState<string>('');
-  const sessionRef = useRef<{ code: string; playerId: string; sessionToken: string } | null>(null);
+  const [notice, setNotice] = useState('');
+  const resultsTimer = useRef<number>(0);
 
   // Offline bot match state
   const [localGame, setLocalGame] = useState<GameSnapshot | null>(null);
@@ -115,35 +118,18 @@ export default function App() {
     }
   }, []);
 
-  // Preload all cards, 3D crown, 3D mode icons & avatars immediately on boot
+  // Configure sound & reduced motion
   useEffect(() => {
-    preloadGameAssets();
-  }, []);
-
-  // Configure sound (SFX, audio packs + background music) & reduced motion
-  useEffect(() => {
-    sound.configure({
-      sfxVolume: settings.sfxVolume,
-      musicVolume: settings.musicVolume,
-      haptics: settings.haptics,
-      cardSnapPack: settings.cardSnapPack,
-      powerFxPack: settings.powerFxPack,
-    });
+    sound.configure({ sfxVolume: settings.sfxVolume, haptics: settings.haptics });
+    music.setVolume(settings.musicVolume);
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
   }, [settings]);
 
-  // Sync background music track mood & body state per screen
+  // Sync body state for accessibility & automated checks
   useEffect(() => {
-    if (screen === 'arena') {
-      document.body.dataset.state = 'playing';
-      sound.setMusicMode('arena');
-    } else if (screen === 'results') {
-      document.body.dataset.state = 'gameover';
-      sound.setMusicMode('results');
-    } else {
-      document.body.dataset.state = 'title';
-      sound.setMusicMode('menu');
-    }
+    if (screen === 'arena') document.body.dataset.state = 'playing';
+    else if (screen === 'results') document.body.dataset.state = 'gameover';
+    else document.body.dataset.state = 'title';
   }, [screen]);
 
   const activeView: ClientGameView | null = useMemo(() => {
@@ -195,60 +181,60 @@ export default function App() {
 
     if (didWin) sound.victory();
     else sound.defeat();
-    setScreen('results');
+    // let the winning moment play out on the table first
+    window.clearTimeout(resultsTimer.current);
+    resultsTimer.current = window.setTimeout(() => setScreen((s) => (s === 'arena' ? 'results' : s)), 3200);
   }, [activeView]);
 
-  // Peer-to-peer room event listener
+  // Multiplayer event listener
   useEffect(() => {
-    const unsub = p2pClient.onMessage((msg) => {
+    const offNotice = net.onNotice(setNotice);
+    const off = net.onMessage((msg) => {
       if (msg.type === 'session_joined') {
-        sessionRef.current = {
-          code: msg.code,
-          playerId: msg.playerId,
-          sessionToken: msg.sessionToken,
-        };
         setMpSelfId(msg.playerId);
         setLobby(msg.lobby);
         setLocalGame(null);
         setNetError(null);
         setIsConnecting(false);
         sound.join();
-        if (msg.game) {
-          setMpGameView(msg.game);
-          setScreen(msg.game.phase === 'finished' ? 'results' : 'arena');
-        } else {
-          setMpGameView(null);
-          setScreen('lobby');
-        }
+        setMpGameView(msg.game);
+        setScreen(msg.game ? (msg.game.phase === 'finished' ? 'results' : 'arena') : 'lobby');
       } else if (msg.type === 'lobby_update') {
         setLobby(msg.lobby);
-        if (msg.lobby.status === 'lobby' && screen === 'results') {
+        if (msg.lobby.status === 'lobby') {
+          setScreen((s) => (s === 'results' || s === 'arena' ? 'lobby' : s));
           setMpGameView(null);
-          setScreen('lobby');
         }
       } else if (msg.type === 'game_state') {
         setMpGameView(msg.game);
-        if (msg.game.phase === 'playing') {
-          setScreen('arena');
-        }
+        if (msg.game.phase === 'playing') setScreen('arena');
       } else if (msg.type === 'emote') {
         pushEmote(msg.emote);
       } else if (msg.type === 'kicked') {
-        p2pClient.disconnect();
-        sessionRef.current = null;
+        net.close();
+        setNotice('');
         setLobby(null);
         setMpGameView(null);
+        setIsConnecting(false);
         setNetError(msg.message);
-        setScreen('home');
+        setScreen('join');
       } else if (msg.type === 'error') {
         setIsConnecting(false);
         setNetError(msg.message);
       }
     });
     return () => {
-      unsub();
+      off();
+      offNotice();
     };
-  }, [pushEmote, screen]);
+  }, [pushEmote]);
+
+  // In-match errors fade out on their own
+  useEffect(() => {
+    if (!netError || screen !== 'arena') return;
+    const t = window.setTimeout(() => setNetError(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [netError, screen]);
 
   // Cap bot play delay strictly to <= 5000ms with natural varied pacing
   useEffect(() => {
@@ -305,7 +291,6 @@ export default function App() {
         }
         if (decision.type === 'draw') {
           const res = drawCard(prev, { playerId: currActor.id });
-          if (res.ok) sound.drawCard();
           return res.ok ? res.state : prev;
         }
         if (decision.type === 'pass') {
@@ -348,8 +333,6 @@ export default function App() {
       if (activeView.topCard.id !== prev.topCardId) {
         if (activeView.topCard.kind !== 'number') sound.powerCard();
         else sound.playCard();
-      } else if (activeView.drawPileCount < prev.drawCount) {
-        sound.drawCard();
       }
     }
     if (
@@ -395,7 +378,7 @@ export default function App() {
         'angry_chicken',
         'neon_frog',
       ];
-      const colors = ['#FF8736', '#34D8FF', '#FF477E', '#8B5CF6', '#D6FF43', '#FFD166', '#7DFF9B'];
+      const colors = ['#FF8736', '#34D8FF', '#FF477E', '#FA5878', '#D6FF43', '#FFD166', '#7DFF9B'];
 
       const players = [
         {
@@ -447,32 +430,29 @@ export default function App() {
     }
   }, [startOfflineBotMatch]);
 
-  // Direct phone-to-phone multiplayer actions (no server address required)
-  const handleCreateRoom = async (roomSettings: RoomSettings) => {
+  // Multiplayer actions
+  const connectTo = async (job: () => Promise<void>) => {
     setNetError(null);
     setIsConnecting(true);
     try {
-      await p2pClient.createRoom(roomSettings, profile);
+      await job();
     } catch (err) {
+      if (err instanceof Error && err.message === 'cancelled') return;
       setIsConnecting(false);
-      setNetError(err instanceof Error ? err.message : 'Unable to create room. Check your internet connection.');
+      setNetError(err instanceof Error ? err.message : 'Could not connect.');
     }
   };
 
-  const handleJoinRoom = async ({ code, pin }: { code: string; pin?: string }) => {
+  const handleCreateRoom = (roomSettings: RoomSettings) => connectTo(() => net.create(roomSettings, profile));
+
+  const handleJoinRoom = ({ code, pin, hostUrl }: { code: string; pin?: string; hostUrl?: string }) =>
+    connectTo(() => net.join(code, pin, profile, hostUrl));
+
+  const cancelConnect = () => {
+    net.close();
+    setIsConnecting(false);
     setNetError(null);
-    setIsConnecting(true);
-    try {
-      await p2pClient.joinRoom({
-        code,
-        pin,
-        profile,
-        protocolVersion: PROTOCOL_VERSION,
-      });
-    } catch (err) {
-      setIsConnecting(false);
-      setNetError(err instanceof Error ? err.message : 'Could not join room.');
-    }
+    setScreen('home');
   };
 
   const handlePlayCard = (params: {
@@ -482,7 +462,7 @@ export default function App() {
   }) => {
     if (mpGameView) {
       const played = mpGameView.myHand.find((c) => c.id === params.cardId);
-      p2pClient.send({
+      net.send({
         type: 'game_action',
         action: { kind: 'play', ...params, actionId: makeActionId() },
       });
@@ -505,24 +485,22 @@ export default function App() {
 
   const handleDrawCard = () => {
     if (mpGameView) {
-      p2pClient.send({
+      net.send({
         type: 'game_action',
         action: { kind: 'draw', actionId: makeActionId() },
       });
-      sound.drawCard();
       return;
     }
     setLocalGame((prev) => {
       if (!prev) return prev;
       const res = drawCard(prev, { playerId: localSelfId });
-      if (res.ok) sound.drawCard();
       return res.ok ? res.state : prev;
     });
   };
 
   const handlePassAfterDraw = () => {
     if (mpGameView) {
-      p2pClient.send({
+      net.send({
         type: 'game_action',
         action: { kind: 'pass', actionId: makeActionId() },
       });
@@ -541,7 +519,7 @@ export default function App() {
   }) => {
     if (params.response !== 'accept') sound.block();
     if (mpGameView) {
-      p2pClient.send({
+      net.send({
         type: 'game_action',
         action: { kind: 'respond', ...params, actionId: makeActionId() },
       });
@@ -556,7 +534,7 @@ export default function App() {
   const handleCallChaos = () => {
     sound.chaosCall();
     if (mpGameView) {
-      p2pClient.send({ type: 'game_action', action: { kind: 'call_chaos' } });
+      net.send({ type: 'game_action', action: { kind: 'call_chaos' } });
       return;
     }
     setLocalGame((prev) => (prev ? callChaos(prev, { playerId: localSelfId }).state : prev));
@@ -565,7 +543,7 @@ export default function App() {
   const handleCatchChaos = (targetId: string) => {
     sound.powerCard();
     if (mpGameView) {
-      p2pClient.send({ type: 'game_action', action: { kind: 'catch_chaos', targetId } });
+      net.send({ type: 'game_action', action: { kind: 'catch_chaos', targetId } });
       return;
     }
     setLocalGame((prev) =>
@@ -575,7 +553,7 @@ export default function App() {
 
   const handleSendEmote = (emoteId: string) => {
     if (isMultiplayer) {
-      p2pClient.send({ type: 'send_emote', emoteId });
+      net.send({ type: 'send_emote', emoteId });
       return;
     }
     const def = QUICK_EMOTES.find((e) => e.id === emoteId);
@@ -591,13 +569,15 @@ export default function App() {
   };
 
   const handleLeaveToHome = () => {
+    window.clearTimeout(resultsTimer.current);
     if (isMultiplayer) {
-      p2pClient.send({ type: 'leave_room' });
-      window.setTimeout(() => p2pClient.disconnect(), 80);
-      sessionRef.current = null;
+      net.send({ type: 'leave_room' });
+      // give the goodbye a moment to leave the device
+      window.setTimeout(() => net.close(), 250);
       setLobby(null);
       setMpGameView(null);
     }
+    setNotice('');
     setLocalGame(null);
     setNetError(null);
     setScreen('home');
@@ -606,7 +586,7 @@ export default function App() {
   const handleRematch = () => {
     recordedMatchIdRef.current = null;
     if (isMultiplayer) {
-      p2pClient.send({ type: 'rematch' });
+      net.send({ type: 'rematch' });
       return;
     }
     if (localGame) {
@@ -644,18 +624,31 @@ export default function App() {
     setCosmetics(storage.loadCosmetics());
   };
 
+  const muted = settings.sfxVolume === 0 && settings.musicVolume === 0;
+  const toggleMute = () =>
+    updateSettings({ ...settings, sfxVolume: muted ? 0.65 : 0, musicVolume: muted ? 0.4 : 0 });
+  const openFromSettings = (next: Screen) => () => {
+    setReturnToSettings(true);
+    setScreen(next);
+  };
+  const backFromSub = () => setScreen(returnToSettings ? 'settings' : 'home');
+  const goTo = (next: Screen) => () => {
+    setNetError(null);
+    setReturnToSettings(false);
+    setScreen(next);
+  };
+
   const content = (() => {
-    if (screen === 'splash') {
-      return <SplashScreen onDone={() => setScreen((s) => (s === 'splash' ? 'home' : s))} />;
-    }
+    if (screen === 'splash') return <SplashScreen onDone={() => setScreen((s) => (s === 'splash' ? 'home' : s))} />;
 
     if (screen === 'arena' && activeView) {
       return (
         <ArenaScreen
+          key={activeView.id}
           view={activeView}
-          arenaTheme={cosmetics.arenaTheme}
           cardBack={cosmetics.cardBack}
           settings={settings}
+          muted={muted}
           recentEmotes={recentEmotes}
           onPlayCard={handlePlayCard}
           onDrawCard={handleDrawCard}
@@ -664,23 +657,18 @@ export default function App() {
           onCallChaos={handleCallChaos}
           onCatchChaos={handleCatchChaos}
           onSendEmote={handleSendEmote}
-          onToggleMute={() =>
-            updateSettings({ ...settings, sfxVolume: settings.sfxVolume > 0 ? 0 : 0.65 })
-          }
+          onToggleMute={toggleMute}
           onExit={handleLeaveToHome}
         />
       );
     }
 
     if (screen === 'results' && activeView) {
-      const hostPlayer = lobby?.players.find((p) => p.isHost);
       return (
         <ResultsScreen
           view={activeView}
-          arenaTheme={cosmetics.arenaTheme}
           xpEarned={lastXpEarned}
-          isMultiplayer={isMultiplayer}
-          isHost={!isMultiplayer || hostPlayer?.id === mpSelfId}
+          isHost={!isMultiplayer || lobby?.players.find((p) => p.isHost)?.id === mpSelfId}
           reducedMotion={settings.reducedMotion}
           onPlayAgain={handleRematch}
           onReturnHome={handleLeaveToHome}
@@ -691,80 +679,37 @@ export default function App() {
     if (screen === 'lobby' && lobby) {
       return (
         <LobbyScreen
-          arenaTheme={cosmetics.arenaTheme}
           lobby={lobby}
           selfId={mpSelfId}
           recentEmotes={recentEmotes}
           error={netError}
           onLeave={handleLeaveToHome}
-          onToggleReady={(ready) => p2pClient.send({ type: 'set_ready', ready })}
+          onToggleReady={(ready) => net.send({ type: 'set_ready', ready })}
           onStart={() => {
             enterImmersiveLandscape();
-            p2pClient.send({ type: 'start_match' });
+            net.send({ type: 'start_match' });
           }}
-          onAddBot={() => p2pClient.send({ type: 'add_bot' })}
-          onRemoveBot={(botId) => p2pClient.send({ type: 'remove_bot', botId })}
-          onKickPlayer={(targetPlayerId) => p2pClient.send({ type: 'kick_player', targetPlayerId })}
-          onToggleTeam={(targetPlayerId) => p2pClient.send({ type: 'toggle_team', targetPlayerId })}
+          onAddBot={() => net.send({ type: 'add_bot' })}
+          onRemoveBot={(botId) => net.send({ type: 'remove_bot', botId })}
+          onKickPlayer={(targetPlayerId) => net.send({ type: 'kick_player', targetPlayerId })}
+          onToggleTeam={(targetPlayerId) => net.send({ type: 'toggle_team', targetPlayerId })}
           onSendEmote={handleSendEmote}
         />
       );
     }
 
     if (screen === 'create') {
-      return (
-        <CreateRoomScreen
-          arenaTheme={cosmetics.arenaTheme}
-          isConnecting={isConnecting}
-          error={netError}
-          onBack={() => {
-            setNetError(null);
-            setScreen('home');
-          }}
-          onConfirm={handleCreateRoom}
-        />
-      );
+      return <CreateRoomScreen isConnecting={isConnecting} error={netError} onBack={cancelConnect} onConfirm={handleCreateRoom} />;
     }
-
     if (screen === 'bot_setup') {
-      return (
-        <CreateRoomScreen
-          arenaTheme={cosmetics.arenaTheme}
-          isOfflineBotMode
-          onBack={() => setScreen('home')}
-          onConfirm={startOfflineBotMatch}
-        />
-      );
+      return <CreateRoomScreen isOfflineBotMode onBack={goTo('home')} onConfirm={startOfflineBotMatch} />;
     }
-
     if (screen === 'join') {
-      return (
-        <JoinRoomScreen
-          arenaTheme={cosmetics.arenaTheme}
-          initialCode={initialJoinCode}
-          isConnecting={isConnecting}
-          error={netError}
-          onBack={() => {
-            setNetError(null);
-            setScreen('home');
-          }}
-          onJoin={handleJoinRoom}
-        />
-      );
+      return <JoinRoomScreen initialCode={initialJoinCode} isConnecting={isConnecting} error={netError} onBack={cancelConnect} onJoin={handleJoinRoom} />;
     }
-
     if (screen === 'profile') {
-      return (
-        <ProfileScreen
-          arenaTheme={cosmetics.arenaTheme}
-          profile={profile}
-          stats={stats}
-          onUpdateProfile={updateProfile}
-          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
-        />
-      );
+      return <ProfileScreen profile={profile} stats={stats} onUpdateProfile={updateProfile} onBack={backFromSub} />;
     }
-
     if (screen === 'collection') {
       return (
         <CollectionScreen
@@ -772,51 +717,21 @@ export default function App() {
           cardBack={cosmetics.cardBack}
           onSelectArena={updateArena}
           onSelectCardBack={updateCardBack}
-          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
+          onBack={backFromSub}
         />
       );
     }
-
-    if (screen === 'howto') {
-      return (
-        <HowToPlayScreen
-          arenaTheme={cosmetics.arenaTheme}
-          onBack={() => setScreen(returnToSettings ? 'settings' : 'home')}
-        />
-      );
-    }
-
+    if (screen === 'howto') return <HowToPlayScreen onBack={backFromSub} />;
     if (screen === 'settings') {
       return (
         <SettingsScreen
-          arenaTheme={cosmetics.arenaTheme}
           settings={settings}
           onUpdate={updateSettings}
           onResetAll={handleResetAll}
-          onGoHome={() => {
-            setReturnToSettings(false);
-            setScreen('home');
-          }}
-          onOpenStats={() => {
-            setReturnToSettings(true);
-            setScreen('profile');
-          }}
-          onOpenProfile={() => {
-            setReturnToSettings(true);
-            setScreen('profile');
-          }}
-          onOpenHowToPlay={() => {
-            setReturnToSettings(true);
-            setScreen('howto');
-          }}
-          onOpenCollection={() => {
-            setReturnToSettings(true);
-            setScreen('collection');
-          }}
-          onBack={() => {
-            setReturnToSettings(false);
-            setScreen('home');
-          }}
+          onOpenProfile={openFromSettings('profile')}
+          onOpenHowToPlay={openFromSettings('howto')}
+          onOpenCollection={openFromSettings('collection')}
+          onBack={goTo('home')}
         />
       );
     }
@@ -825,34 +740,31 @@ export default function App() {
       <HomeScreen
         profile={profile}
         xp={stats.xp}
-        arenaTheme={cosmetics.arenaTheme}
         cardBack={cosmetics.cardBack}
-        onCreateRoom={() => {
-          setNetError(null);
-          setScreen('create');
-        }}
-        onJoinRoom={() => {
-          setNetError(null);
-          setScreen('join');
-        }}
-        onPlayBots={() => setScreen('bot_setup')}
-        onOpenProfile={() => {
-          setReturnToSettings(false);
-          setScreen('profile');
-        }}
-        onOpenSettings={() => {
-          setReturnToSettings(false);
-          setScreen('settings');
-        }}
+        onCreateRoom={goTo('create')}
+        onJoinRoom={goTo('join')}
+        onPlayBots={goTo('bot_setup')}
+        onOpenProfile={goTo('profile')}
+        onOpenSettings={goTo('settings')}
       />
     );
   })();
 
+  const toast = notice || (screen === 'arena' ? netError : '');
+
   return (
     <>
-      <div key={screen} className="w-full h-[100dvh] overflow-hidden animate-screen-enter">
-        {content}
+      <div className="fixed inset-0 overflow-hidden" aria-hidden="true">
+        <ArenaBackdrop themeId={cosmetics.arenaTheme} />
       </div>
+      <Stage>
+        {content}
+        {toast && (
+          <div role="status" className="pop-in absolute left-1/2 -translate-x-1/2 top-16 z-[60] px-4 py-1.5 rounded-full bg-[#FF477E] border-2 border-white text-xs font-bold whitespace-nowrap">
+            {toast}
+          </div>
+        )}
+      </Stage>
       <OrientationGuard />
     </>
   );
