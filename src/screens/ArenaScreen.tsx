@@ -4,9 +4,11 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUpDown, Maximize2, Megaphone, RotateCcw, RotateCw, Smile, Volume2, VolumeX, X } from 'lucide-react';
-import { Crown3D, CrownSpin, Element3D } from '../components/Art3D';
+import { CrownSpin, Element3D } from '../components/Art3D';
 import { CardFan } from '../components/CardFan';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { PlayerTile } from '../components/PlayerTile';
+import { TableScene, TurnArrows } from '../components/TableScene';
 import { CARD_SIZE, CardBackView, CardFamilyMedallion, PlayingCard } from '../components/PlayingCard';
 import { useStage } from '../components/Stage';
 import { GameButton, IconButton } from '../components/ui';
@@ -39,43 +41,44 @@ interface Props {
 type SortMode = 'color' | 'number' | 'power';
 const COLOR_ORDER: Record<string, number> = { red: 0, blue: 1, green: 2, yellow: 3, wild: 4 };
 const SEAT_W = 128;
-const SEAT_H = 94; // name plate + card fan
+const SEAT_H = 118; // portrait, name, card fan
 const HAND_CARD = CARD_SIZE.md;
 const SIDE_ZONE = 150; // width reserved for bottom corner controls
 
-const TOP_SEAT_W = SEAT_W + 116; // name plate beside the fan
+const TOP_SEAT_W = SEAT_W + 116; // portrait beside the fan
 
-/** A rounded-square table, sized from whatever space the device leaves between the seats. */
+/** A round table seen from the front; the piles sit in its middle. */
 export function tableGeometry(w: number, h: number) {
-  const roomW = w - 2 * (SEAT_W + 18); // between the two side seats
-  const roomH = h - 138; // between the top seat and the hand
-  const th = Math.min(roomH, roomW, 440);
-  const tw = Math.min(roomW, th * 1.35); // slightly wider than tall, for breathing room
-  const pile = Math.min(1.35, th / 280, (tw / 2 - 85) / 102);
-  return { cx: w / 2, cy: 54 + th / 2, tw, th, pile };
+  const cx = w / 2;
+  const cy = Math.round(h * 0.5);
+  const rx = Math.min(w * 0.43, h * 0.98);
+  const ry = Math.min(h * 0.42, rx * 0.62);
+  const pileY = Math.round(Math.min(cy - 8, h - 232));
+  const pile = Math.max(0.86, Math.min(1.15, (pileY - 82) / 74, h / 440));
+  return { cx, cy, rx, ry, pileY, pile };
 }
 
 interface Seat { x: number; y: number; wide: boolean }
 
 /** Up to three opponents, clockwise from me: left, top, right. */
 export function seatPositions(n: number, w: number, h: number): Seat[] {
-  const { cx, cy, tw } = tableGeometry(w, h);
-  const sideX = Math.max(8, cx - tw / 2 - SEAT_W - 28);
-  const left = { x: sideX, y: cy - SEAT_H / 2, wide: false };
-  const top = { x: cx - TOP_SEAT_W / 2, y: 6, wide: true };
-  const right = { x: w - sideX - SEAT_W, y: cy - SEAT_H / 2, wide: false };
+  const { cx, rx, pileY } = tableGeometry(w, h);
+  const sideX = Math.max(8, cx - rx - 20);
+  const left = { x: sideX, y: pileY - SEAT_H / 2, wide: false };
+  const top = { x: cx - SEAT_W / 2, y: 4, wide: true };
+  const right = { x: w - sideX - SEAT_W, y: pileY - SEAT_H / 2, wide: false };
   return n <= 1 ? [top] : n === 2 ? [left, right] : [left, top, right];
 }
 
 /** Cards sit on a gentle arc, like a hand held in front of you. */
 export function handLayout(count: number, w: number, h: number) {
   const avail = w - SIDE_ZONE * 2;
-  const step = count > 1 ? Math.min(HAND_CARD.w - 6, (avail - HAND_CARD.w) / (count - 1)) : 0;
+  const step = count > 1 ? Math.min(HAND_CARD.w - 14, (avail - HAND_CARD.w) / (count - 1)) : 0;
   const x0 = (w - HAND_CARD.w - step * Math.max(0, count - 1)) / 2;
   const spread = Math.min(1, (count - 1) / 5);
   const at = (i: number) => {
     const t = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
-    return { x: x0 + i * step, y: h - HAND_CARD.h - 20 + t * t * 13 * spread, rot: t * 9 * spread };
+    return { x: x0 + i * step, y: h - HAND_CARD.h - 16 + t * t * 12 * spread, rot: t * 8 * spread };
   };
   return { step, at };
 }
@@ -91,7 +94,6 @@ export function ArenaScreen(props: Props) {
   const [chosenColor, setChosenColor] = useState<PlayableColor | null>(null);
   const [inspected, setInspected] = useState<GameCard | null>(null);
   const [showEmotes, setShowEmotes] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [seatFx, setSeatFx] = useState<Record<string, SeatPowerFx>>({});
   const [landedTop, setLandedTop] = useState<GameCard>(view.topCard);
   const [incoming, setIncoming] = useState<Set<string>>(new Set());
@@ -140,15 +142,14 @@ export function ArenaScreen(props: Props) {
     return { x: c.x + HAND_CARD.w / 2, y: c.y + HAND_CARD.h / 2, rot: c.rot, scale: HAND_CARD.w / CARD_SIZE.lg.w };
   };
 
-  const table3 = tableGeometry(w, h);
-  const { cx, cy, tw, th, pile } = table3;
-  const drawPt = { x: cx - 54 * pile, y: cy - 4, scale: pile };
-  const discardPt = { x: cx + 54 * pile, y: cy - 4, scale: pile };
-  const rectAt = (s: Seat) => ({ x: s.x, y: s.y, w: s.wide ? TOP_SEAT_W : SEAT_W, h: s.wide ? 54 : SEAT_H });
+  const { cx, cy, rx, ry, pileY, pile } = tableGeometry(w, h);
+  const drawPt = { x: cx - 148 * pile, y: pileY, scale: pile };
+  const discardPt = { x: cx, y: pileY, scale: pile };
+  const rectAt = (s: Seat) => ({ x: s.x, y: s.y, w: s.wide ? TOP_SEAT_W : SEAT_W, h: s.wide ? 80 : SEAT_H });
   const seatPoint = (id: string): Point => {
     if (id === view.selfId) return { x: cx, y: h - 56, scale: 0.6 };
     const s = seats[opponents.findIndex((o) => o.id === id)];
-    return s ? { x: s.wide ? s.x + SEAT_W + 50 : s.x + SEAT_W / 2, y: s.wide ? s.y + 27 : s.y + 74, scale: 0.3 } : { x: cx, y: 30, scale: 0.34 };
+    return s ? { x: s.wide ? s.x + SEAT_W + 50 : s.x + SEAT_W / 2, y: s.wide ? s.y + 32 : s.y + 98, scale: 0.3 } : { x: cx, y: 30, scale: 0.34 };
   };
 
   /* ---------- turn every state change into motion ---------- */
@@ -216,18 +217,15 @@ export function ArenaScreen(props: Props) {
         from: (fromSelf && handPos.current.get(card.id)) || seatPoint(actor),
         to: { ...discardPt, rot: 4 },
         card,
-        color,
-        trail: true,
         lift: special ? 120 : 80,
         spin: special ? (fromSelf ? 360 : -360) : 0,
-        duration: special ? 720 : 520,
+        duration: special ? 620 : 440,
         onDone: () => {
           setLandedTop(card);
           sound.slam();
           sound.vibrate(special ? [30, 20, 40] : 18);
           const glow = special ? getPowerTheme(card.kind).accent : color;
           burst(fx, discardPt.x, discardPt.y, glow, special ? 1.6 : 1);
-          if (special) later(() => burst(fx, discardPt.x, discardPt.y, '#ffffff', 1), 130);
           if (special) setShake((k) => k + 1);
         },
       });
@@ -244,7 +242,7 @@ export function ArenaScreen(props: Props) {
         flyCard({
           layer: fx, from: drawPt, to: cardPoint(sorted.indexOf(card)), card, flip: true,
           showcase: { x: cx + (i - (shown.length - 1) / 2) * gapX, y: cy - 10, scale: shown.length > 4 ? 1.05 : 1.45, rot: (i - (shown.length - 1) / 2) * 4 },
-          delay: i * 110, duration: 1150, color: card.color === 'wild' ? '#FFD426' : COLOR_META[card.color].bg,
+          delay: i * 110, duration: 1050,
           onDone: () => {
             reveal(card.id);
             sound.drawCard();
@@ -310,7 +308,7 @@ export function ArenaScreen(props: Props) {
     // cards physically moving between players
     const move = (from: Point, to: Point, delay: number) => flyCard({ layer: fx, from, to: { ...to, rot: 360 }, delay, lift: 60, duration: 700 });
     const alive = view.players.filter((p) => p.finishedOrder === null).map((p) => p.id);
-    const middle: Point = { x: cx, y: cy, scale: 0.5 };
+    const middle: Point = { x: cx, y: pileY, scale: 0.5 };
     for (const item of items) {
       const { actorId: a, targetId: t } = item;
       if (item.kind === 'steal' && a && t) for (let i = 0; i < 2; i++) move(seatPoint(t), seatPoint(a), 150 + i * 140);
@@ -356,21 +354,16 @@ export function ArenaScreen(props: Props) {
     el.classList.add('fx-shake');
   }, [shake]);
 
-  // countdown
-  const lastTick = useRef(0);
+  const clock = { startedAt: view.turnStartedAt, seconds: view.turnDurationSec };
+  // warning ticks for the last five seconds of my turn
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 150);
-    return () => clearInterval(id);
-  }, []);
-  const remaining = Math.max(0, view.turnDurationSec - (now - view.turnStartedAt) / 1000);
-  const timerPct = Math.max(0, Math.min(100, (remaining / Math.max(1, view.turnDurationSec)) * 100));
-  useEffect(() => {
-    const s = Math.ceil(remaining);
-    if ((isMyTurn || isTarget) && s > 0 && s <= 5 && s !== lastTick.current) {
-      lastTick.current = s;
-      sound.tick(s <= 2);
-    }
-  }, [Math.ceil(remaining), isMyTurn, isTarget]);
+    if (!isMyTurn && !isTarget) return;
+    const end = view.turnStartedAt + view.turnDurationSec * 1000;
+    const ids = [5, 4, 3, 2, 1]
+      .filter((s) => end - s * 1000 > Date.now())
+      .map((s) => window.setTimeout(() => sound.tick(s <= 2), end - s * 1000 - Date.now()));
+    return () => ids.forEach(clearTimeout);
+  }, [view.turnStartedAt, view.turnDurationSec, isMyTurn, isTarget]);
 
   useEffect(() => {
     if (!isMyTurn && !isTarget) {
@@ -452,43 +445,33 @@ export function ArenaScreen(props: Props) {
     const emote = recentEmotes.find((e) => e.playerId === p.id);
     return (
       <div key={p.id} data-zone="seat" className={`seat-wrap ${pos.wide ? 'seat-wide' : ''} ${p.finishedOrder !== null ? 'opacity-50' : ''}`} style={{ left: pos.x, top: pos.y }}>
-      <div
-        className={`seat ${turn ? 'seat-turn' : ''}`}
-        style={fx ? { borderColor: fx.border, boxShadow: `0 0 22px ${fx.glow}` } : undefined}
-      >
-        <div className="w-12 flex justify-center shrink-0">
-          <CharacterAvatar
-            avatarId={p.avatarId} color={p.avatarColor} size={36} isCrown={p.isHost}
-            frozen={p.frozenTurns > 0 || fx?.effect === 'freeze'} ghost={p.ghostProtected}
-            powerEffect={fx?.effect ?? null} bombTicks={bomb?.turnsLeft} activeTurn={turn}
-            timerPct={turn ? timerPct : undefined}
+        <div className="player">
+          <PlayerTile
+            avatarId={p.avatarId} size={58} crown={p.isHost} clock={turn ? clock : null}
+            tint={p.frozenTurns > 0 ? 'rgba(120,210,255,.55)' : fx ? `${fx.border}66` : null}
+            ghost={p.ghostProtected} bombTicks={bomb?.turnsLeft}
           />
-        </div>
-        <div className="min-w-0 flex-1 leading-tight">
-          <div className="text-[11px] font-display font-extrabold truncate">{p.nickname}</div>
           {fx ? (
-            <div className="pop-in text-[10px] font-display font-extrabold rounded-md px-1 truncate" style={{ background: fx.badgeBg, color: fx.badgeInk }}>{fx.badge}</div>
+            <div className="name-pill pop-in" style={{ background: fx.badgeBg, color: fx.badgeInk }}>{fx.badge}</div>
           ) : emote ? (
-            <div className="pop-in text-[10px] font-display font-extrabold rounded-md px-1 truncate bg-[#FFD426] text-[#2C080F]">{emote.label}</div>
+            <div className="name-pill pop-in !bg-[#FFD426] !text-[#2C080F]">{emote.label}</div>
           ) : (
-            <div className="flex items-center gap-1 text-[10px] font-mono font-bold whitespace-nowrap">
-              <span className={`tag ${p.isBot ? 'tag-bot' : 'tag-player'}`}>{p.isBot ? 'BOT' : 'PLAYER'}</span>
+            <div className="name-pill">
+              <span className="truncate">{p.nickname}</span>
+              <span className={`tag ${p.isBot ? 'tag-bot' : 'tag-player'}`}>{p.isBot ? 'BOT' : p.connected ? 'PLAYER' : 'OFF'}</span>
               {p.finishedOrder !== null && <span className="text-[#FFD426]">#{p.finishedOrder}</span>}
               {p.teamId !== null && <span style={{ color: p.teamId === 0 ? '#38BDF8' : '#FF8FB1' }}>T{p.teamId + 1}</span>}
-              {bomb && <span className="text-[#FFD426]">💣{bomb.turnsLeft}</span>}
-              {!p.connected && !p.isBot && <span className="text-white/60">off</span>}
             </div>
           )}
+          {catchable && (
+            <button type="button" onClick={() => props.onCatchChaos(p.id)} className="absolute inset-0 rounded-2xl bg-[#FF477E]/95 font-display font-extrabold text-sm pop-in z-20">
+              CATCH!
+            </button>
+          )}
         </div>
-        {catchable && (
-          <button type="button" onClick={() => props.onCatchChaos(p.id)} className="absolute inset-0 bg-[#FF477E]/95 font-display font-extrabold text-sm pop-in">
-            CATCH {p.nickname}!
-          </button>
-        )}
-      </div>
-      <CardFan count={p.handCount} cardBack={cardBack} />
-      {p.frozenTurns > 0 && <div className="status-ice" />}
-      {p.ghostProtected && <div className="status-bubble" />}
+        <CardFan count={p.handCount} cardBack={cardBack} />
+        {p.frozenTurns > 0 && <div className="status-ice" />}
+        {p.ghostProtected && <div className="status-bubble" />}
       </div>
     );
   };
@@ -499,10 +482,8 @@ export function ArenaScreen(props: Props) {
 
   return (
     <div ref={table} className="absolute inset-0">
-      <div
-        className="table-felt" aria-hidden="true"
-        style={{ left: cx - tw / 2, top: cy - th / 2, width: tw, height: th, boxShadow: `0 0 0 3px #ffd56a, 0 0 0 8px #3d1a06, 0 0 34px 10px ${color.bg}88, 0 18px 34px rgba(30,0,8,.6), inset 0 0 0 3px #ffd56a, inset 0 0 40px rgba(0,45,18,.7)` }}
-      />
+      <TableScene w={w} h={h} cx={cx} cy={cy} rx={rx} ry={ry} />
+      <TurnArrows x={discardPt.x} y={discardPt.y} color={color.bg} clockwise={view.direction === 1} />
 
       <IconButton label="Leave match" tone="dark" onClick={props.onExit} className="!absolute left-2 top-2">
         <ArrowLeft className="w-5 h-5" />
@@ -550,24 +531,14 @@ export function ArenaScreen(props: Props) {
         </div>
       </div>
 
-      {/* active colour (right of piles) and direction (left of piles) */}
-      <div
-        data-zone="color" className="absolute w-14 flex flex-col items-center gap-1 rounded-2xl py-1.5 border-2 border-white shadow-lg"
-        style={{ left: cx + tw / 2 - 76, top: cy - 34, background: color.bg, color: color.ink }}
-      >
-        <Element3D key={view.activeColor} color={view.activeColor} size={38} className="pop-in -my-1" />
-        <span className="text-[10px] font-display font-extrabold">{color.name}</span>
-      </div>
-      <div
-        data-zone="direction" className="absolute w-14 flex flex-col items-center gap-0.5 rounded-2xl py-1.5 bg-black/45 border-2 border-[#FFD56A] text-[#7DD3FC]"
-        style={{ left: cx - tw / 2 + 20, top: cy - 30 }}
-      >
-        {view.direction === 1 ? <RotateCw className="w-8 h-8" /> : <RotateCcw className="w-8 h-8 text-[#F472B6]" />}
-        <span className="text-[9px] font-mono font-bold text-white/80">{view.direction === 1 ? 'CW' : 'CCW'}</span>
+      {/* active colour, right of the pile */}
+      <div data-zone="color" className="color-chip" style={{ left: cx + 118 * pile, top: pileY - 30, background: color.bg, color: color.ink }}>
+        <b key={view.activeColor} className="pop-in">{color.name.toUpperCase()}</b>
+        <small>{view.direction === 1 ? <RotateCw className="w-3 h-3" /> : <RotateCcw className="w-3 h-3" />} PLAY THIS</small>
       </div>
 
       {/* status line */}
-      <div data-zone="status" className="absolute flex justify-center items-center gap-2 h-6" style={{ left: 150, right: 150, top: cy + 70 * pile - 2 }}>
+      <div data-zone="status" className="absolute flex justify-center items-center gap-2 h-6" style={{ left: 150, right: 150, top: pileY + 70 * pile + 3 }}>
         <span key={status} className={`${isTarget ? 'alert-pulse' : 'pop-in'} px-3 h-6 leading-5 rounded-full border-2 bg-[#2C080F]/95 text-xs font-display font-extrabold whitespace-nowrap ${isTarget ? 'border-[#FF477E] text-[#FF7AA2]' : isMyTurn ? 'border-[#FFD426] text-[#FFD426]' : 'border-[#FA5878] text-[#FFF0D5]'}`}>
           {status}{modifiers ? ` · ${modifiers}` : ''}
         </span>
@@ -605,36 +576,23 @@ export function ArenaScreen(props: Props) {
 
       {/* my corner: sort + profile */}
       <div data-zone="me" className="absolute left-2 bottom-2 flex flex-col gap-1.5" style={{ width: SEAT_W + 8 }}>
-        <GameButton tone="dark" className="h-8 text-[11px] capitalize" onClick={() => setSortMode((m) => (m === 'color' ? 'number' : m === 'number' ? 'power' : 'color'))}>
+        <GameButton tone="dark" className="h-7 text-[11px] capitalize self-center px-3" onClick={() => setSortMode((m) => (m === 'color' ? 'number' : m === 'number' ? 'power' : 'color'))}>
           <ArrowUpDown className="w-3.5 h-3.5" /> {sortMode}
         </GameButton>
         {self && (
-          <div
-            className={`seat !static !w-full ${isMyTurn || isTarget ? 'seat-turn' : ''}`}
-            style={selfFx ? { borderColor: selfFx.border, boxShadow: `0 0 22px ${selfFx.glow}` } : undefined}
-          >
-            <div className="w-12 flex justify-center shrink-0">
-              <CharacterAvatar
-                avatarId={self.avatarId} color={self.avatarColor} size={36}
-                frozen={self.frozenTurns > 0 || selfFx?.effect === 'freeze'} ghost={self.ghostProtected}
-                powerEffect={selfFx?.effect ?? null} bombTicks={selfBomb?.turnsLeft} activeTurn={isMyTurn || isTarget}
-                timerPct={isMyTurn || isTarget ? timerPct : undefined}
-              />
-            </div>
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="text-[11px] font-display font-extrabold truncate">{self.nickname}</div>
-              {selfFx ? (
-                <div className="pop-in text-[10px] font-extrabold rounded-md px-1 truncate" style={{ background: selfFx.badgeBg, color: selfFx.badgeInk }}>{selfFx.badge}</div>
-              ) : myEmote ? (
-                <div className="pop-in text-[10px] font-extrabold rounded-md px-1 truncate bg-[#FFD426] text-[#2C080F]">{myEmote.label}</div>
-              ) : (
-                <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-[#FFD426] whitespace-nowrap">
-                  <span className="tag tag-you">YOU</span>
-                  {isMyTurn || isTarget ? `${Math.ceil(remaining)}s` : `🂠 ${view.myHand.length}`}
-                  {selfBomb ? ` 💣${selfBomb.turnsLeft}` : ''}
-                </div>
-              )}
-            </div>
+          <div className="player">
+            <PlayerTile
+              avatarId={self.avatarId} size={66} clock={isMyTurn || isTarget ? clock : null}
+              tint={self.frozenTurns > 0 ? 'rgba(120,210,255,.55)' : selfFx ? `${selfFx.border}66` : null}
+              ghost={self.ghostProtected} bombTicks={selfBomb?.turnsLeft}
+            />
+            {selfFx ? (
+              <div className="name-pill pop-in" style={{ background: selfFx.badgeBg, color: selfFx.badgeInk }}>{selfFx.badge}</div>
+            ) : myEmote ? (
+              <div className="name-pill pop-in !bg-[#FFD426] !text-[#2C080F]">{myEmote.label}</div>
+            ) : (
+              <div className="name-pill"><span className="truncate">{self.nickname}</span><span className="tag tag-you">YOU</span></div>
+            )}
           </div>
         )}
       </div>
@@ -649,6 +607,7 @@ export function ArenaScreen(props: Props) {
           className={`chaos-btn ${view.canCallChaos ? 'chaos-btn-ready' : ''} ${self?.chaosCalled ? 'chaos-btn-done' : ''}`}
         >
           <Megaphone className="w-6 h-6" />
+          <span className="text-[10px] font-display font-extrabold leading-none">CALL</span>
           <b>CHAOS!</b>
           <small>{self?.chaosCalled ? 'CALLED ✓' : view.canCallChaos ? 'TAP NOW' : 'AT 2 CARDS'}</small>
         </button>
@@ -686,7 +645,7 @@ export function ArenaScreen(props: Props) {
                 <div className="flex-1 min-w-0 flex flex-col justify-center gap-3">
                   {meta.needsColor && (
                     <div>
-                      <h3 className="hud-title text-center !mb-3">Choose your element</h3>
+                      <h3 className="hud-title text-center !mb-3">Choose a colour</h3>
                       <div className="flex justify-center gap-3">
                         {PLAYABLE_COLORS.map((c) => (
                           <button

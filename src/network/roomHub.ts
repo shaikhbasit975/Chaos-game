@@ -1,9 +1,10 @@
+import type { CardKind } from '../engine/types';
 /**
  * Authoritative room logic. Runs in two places with identical behaviour:
  *  - inside the host player's app (serverless relay rooms), and
  *  - inside server.ts (self-hosted WebSocket server).
  */
-import { BOT_NAMES, DEFAULT_ROOM_SETTINGS, QUICK_EMOTES } from '../engine/deckConfig';
+import { BOT_NAMES, DEFAULT_ROOM_SETTINGS, QUICK_EMOTES , PREMIUM_POWERS } from '../engine/deckConfig';
 import {
   buildClientView, callChaos, catchChaos, createMatch, drawCard,
   passAfterDraw, playCard, resolveTimerExpiry, respondToAttack,
@@ -96,8 +97,12 @@ export class RoomHub {
   private sessions = new Map<Conn, { code: string; playerId: string }>();
   private codeLength: number;
 
-  constructor(codeLength = 5) {
+  private lockedKinds: (hostName: string) => readonly CardKind[];
+
+  /** A plain server cannot verify purchases, so premium powers stay locked there by default. */
+  constructor(codeLength = 5, lockedKinds: (hostName: string) => readonly CardKind[] = () => PREMIUM_POWERS) {
     this.codeLength = codeLength;
+    this.lockedKinds = lockedKinds;
   }
 
   get roomCount(): number {
@@ -261,6 +266,7 @@ export class RoomHub {
     room.status = 'playing';
     room.game = createMatch({
       id: `${room.code}_${Date.now()}`,
+      excludeKinds: this.lockedKinds(room.members.find((m) => m.isHost)?.nickname ?? ''),
       settings: room.settings,
       players: room.members.map((m, idx) => ({
         id: m.id, nickname: m.nickname, avatarId: m.avatarId, avatarColor: m.avatarColor,

@@ -1,3 +1,4 @@
+import { lockedKinds } from '../utils/premium';
 /**
  * Serverless rooms: the host's app runs RoomHub and guests reach it through a
  * public MQTT-over-WebSocket broker. Game traffic is end-to-end encrypted
@@ -125,7 +126,7 @@ export async function hostRelayRoom(create: ClientToServerMsg, events: LinkEvent
 
   const keys = await makeKeys();
   // The hub picks room codes itself, so pin it to the code we subscribed to.
-  const hub = new RoomHub(5);
+  const hub = new RoomHub(5, lockedKinds);
   const self: Conn = { send: (m) => queueMicrotask(() => events.onMessage(rewrite(m))) };
   let hubCode = '';
   const rewrite = (m: ServerToClientMsg): ServerToClientMsg => {

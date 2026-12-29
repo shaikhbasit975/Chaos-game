@@ -1,3 +1,4 @@
+import { PREMIUM_POWERS } from './deckConfig';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -353,4 +354,11 @@ test('simulated full matches (2p, 4p Extreme, 8p Bot Battle) complete cleanly wi
       applyChaosEvent(s, 'card_rain');
     }
   }
+});
+
+test('locked premium powers never enter the deck', () => {
+  const full = buildDeck();
+  const free = buildDeck({ excludeKinds: PREMIUM_POWERS });
+  assert.equal(free.filter((c) => PREMIUM_POWERS.includes(c.kind as never)).length, 0);
+  assert.equal(full.length - free.length, 7);
 });

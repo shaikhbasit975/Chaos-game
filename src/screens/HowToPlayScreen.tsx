@@ -18,7 +18,7 @@ export function HowToPlayScreen({ onBack }: { onBack: () => void }) {
         <Segmented label="Page" value={page} onChange={setPage} options={['Rules', 'Actions', 'Powers', 'Chaos'].map((label, value) => ({ label, value }))} />
         {page === 0 ? (
           <Panel className="space-y-3 text-base leading-relaxed">
-            <p>Match the top card by <b>colour</b> (Fire, Ice, Toxic, Electric), <b>number</b> or <b>symbol</b>. Wild and power cards work on any colour.</p>
+            <p>Match the top card by <b>colour</b> (Red, Blue, Green, Yellow), <b>number</b> or <b>symbol</b>. Wild and power cards work on any colour.</p>
             <p>No match? Tap the draw pile. Down to your last cards? Smash <b>CALL CHAOS!</b> or get caught and draw 2.</p>
             <p>First to empty their hand wins. In Team Battle every teammate must finish.</p>
           </Panel>

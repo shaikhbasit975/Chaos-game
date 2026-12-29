@@ -8,6 +8,7 @@ import {
   TIME_BOMB_TICKS,
 } from './deckConfig';
 import type {
+  CardKind,
   ActiveBomb,
   ChaosEventType,
   ClientGameView,
@@ -72,7 +73,7 @@ export function createEmptyMatchStats(): MatchPlayerStats {
   };
 }
 
-export function buildDeck(options?: { includePowerCards?: boolean }): GameCard[] {
+export function buildDeck(options?: { includePowerCards?: boolean; excludeKinds?: readonly CardKind[] }): GameCard[] {
   const includePowerCards = options?.includePowerCards ?? true;
   const deck: GameCard[] = [];
   let idx = 0;
@@ -110,6 +111,7 @@ export function buildDeck(options?: { includePowerCards?: boolean }): GameCard[]
   if (includePowerCards) {
     (Object.entries(DECK_CONFIG.powerCards) as [PowerCardKind, number][]).forEach(
       ([kind, count]) => {
+        if (options?.excludeKinds?.includes(kind)) return;
         for (let i = 0; i < count; i++) {
           deck.push({ id: makeId(kind), color: 'wild', kind });
         }
@@ -323,12 +325,14 @@ export interface CreateMatchInput {
   }>;
   seed?: number;
   now?: number;
+  /** Power cards the host has not unlocked. */
+  excludeKinds?: readonly CardKind[];
 }
 
 export function createMatch(input: CreateMatchInput): GameSnapshot {
   const now = input.now ?? Date.now();
   const baseSeed = input.seed ?? Math.floor(Math.random() * 2147483647);
-  const rawDeck = buildDeck({ includePowerCards: input.settings.powerCardsEnabled });
+  const rawDeck = buildDeck({ includePowerCards: input.settings.powerCardsEnabled, excludeKinds: input.excludeKinds });
   const shuffled = shuffleWithSeed(rawDeck, baseSeed);
   const drawPile = shuffled.list;
 

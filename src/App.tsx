@@ -1,3 +1,7 @@
+import { initPurchases, lockedKinds } from './utils/premium';
+import { CARD_META, PLAYABLE_COLORS } from './engine/deckConfig';
+import { preloadCards } from './fx/effects';
+import { getCardArtPath } from './components/PlayingCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOT_NAMES,
@@ -405,6 +409,7 @@ export default function App() {
       recordedMatchIdRef.current = null;
       const match = createMatch({
         id: `local_${Date.now()}`,
+        excludeKinds: lockedKinds(profile.nickname),
         settings: { ...roomSettings, maxPlayers: players.length },
         players,
       });
@@ -415,6 +420,18 @@ export default function App() {
     },
     [localSelfId, profile],
   );
+
+  useEffect(() => {
+    initPurchases();
+    const kinds = Object.values(CARD_META).map((m) => m.kind).filter((k) => k !== 'number');
+    preloadCards([
+      ...PLAYABLE_COLORS.flatMap((color) => [
+        ...Array.from({ length: 10 }, (_, value) => getCardArtPath({ color, kind: 'number', value })),
+        ...(['skip', 'reverse', 'draw2'] as const).map((kind) => getCardArtPath({ color, kind })),
+      ]),
+      ...kinds.map((kind) => getCardArtPath({ color: 'wild', kind })),
+    ]);
+  }, []);
 
   // Handle URL query params (?autostart=1 or ?room=XXXX)
   const handledUrlRef = useRef(false);
@@ -713,6 +730,7 @@ export default function App() {
     if (screen === 'collection') {
       return (
         <CollectionScreen
+          nickname={profile.nickname}
           arenaTheme={cosmetics.arenaTheme}
           cardBack={cosmetics.cardBack}
           onSelectArena={updateArena}
@@ -746,6 +764,7 @@ export default function App() {
         onPlayBots={goTo('bot_setup')}
         onOpenProfile={goTo('profile')}
         onOpenSettings={goTo('settings')}
+        onOpenPremium={goTo('collection')}
       />
     );
   })();

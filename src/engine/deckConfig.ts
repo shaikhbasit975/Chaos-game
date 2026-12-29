@@ -26,41 +26,41 @@ export interface ColorMeta {
 export const COLOR_META: Record<PlayableColor, ColorMeta> = {
   red: {
     id: 'red',
-    name: 'Fire',
+    name: 'Red',
     family: 'Fire',
-    bg: '#FF477E',
-    bgDark: '#B81D4E',
+    bg: '#E8252D',
+    bgDark: '#A70F18',
     ink: '#FFFFFF',
     accent: '#FFD1DF',
     symbol: 'flame',
   },
   blue: {
     id: 'blue',
-    name: 'Ice',
+    name: 'Blue',
     family: 'Ice',
-    bg: '#34D8FF',
-    bgDark: '#0D789E',
-    ink: '#100D1C',
+    bg: '#1670E0',
+    bgDark: '#0A4AAE',
+    ink: '#FFFFFF',
     accent: '#D6F7FF',
     symbol: 'ice',
   },
   green: {
     id: 'green',
-    name: 'Toxic',
+    name: 'Green',
     family: 'Toxic',
-    bg: '#D6FF43',
-    bgDark: '#7EA300',
-    ink: '#100D1C',
+    bg: '#1FA343',
+    bgDark: '#0F7A2C',
+    ink: '#FFFFFF',
     accent: '#F0FFBF',
     symbol: 'toxic',
   },
   yellow: {
     id: 'yellow',
-    name: 'Electric',
+    name: 'Yellow',
     family: 'Electric',
-    bg: '#FF8736',
-    bgDark: '#B84B00',
-    ink: '#100D1C',
+    bg: '#FFC400',
+    bgDark: '#D18E00',
+    ink: '#241500',
     accent: '#FFE0C7',
     symbol: 'volt',
   },
@@ -282,6 +282,9 @@ export const DECK_CONFIG = {
     chaos_king: 1,
   } as Record<PowerCardKind, number>,
 };
+
+/** Power cards that stay out of the deck until the host unlocks Premium. */
+export const PREMIUM_POWERS: PowerCardKind[] = ['swap', 'magnet', 'equalizer', 'dictator', 'tornado', 'chaos_king'];
 
 export const MAX_ATTACK_STACK = 16;
 export const MAX_REFLECTION_DEPTH = 3;

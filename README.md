@@ -40,3 +40,15 @@ All avatar artwork, playing card icons, logo lockup, and Web Audio sound effects
 ## Testing
 
 Automated tests verify deck balance, legal plays, 2-player Reverse-as-Skip, Shield/Mirror reflection loops, Time Bomb countdowns, Chaos Call/Catch, duplicate action rejection, hidden hand privacy, discard reshuffling, Team Battle victory rules, and full simulated matches across 2, 4, and 8 players. Physical multi-device LAN/hotspot testing has not been performed in this sandbox.
+
+## Premium powers
+Swap, Magnet, Equalizer, Dictator (Boss), Tornado and Chaos King stay out of the deck until unlocked. In a room, the **host's** unlock decides for everyone.
+
+**Tester mode:** set your profile nickname to `BOBBY-BOSS`. Change it by updating `TESTER_HASH` in `src/utils/premium.ts` (value = `nameHash('NEW-NAME')`). Other players can see your nickname, so this is a convenience, not security. Keep this file and README private.
+
+**Selling it (Android):**
+1. Upload a signed AAB to Google Play Console (an internal testing track is enough to test).
+2. Monetize > Products > In-app products: create `chaos_premium_powers` (one-time), set a price, activate it.
+3. Install the app from the Play testing link. Purchases do not work in a sideloaded APK or on the web.
+
+The purchase is checked on the device only. Add server-side verification if piracy becomes a concern.

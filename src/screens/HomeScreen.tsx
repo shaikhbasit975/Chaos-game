@@ -1,4 +1,4 @@
-import { Bot, Gamepad2, Settings, Users } from 'lucide-react';
+import { Bot, Crown, Gamepad2, Settings, Users } from 'lucide-react';
 import { ChaosLogo } from '../components/ChaosLogo';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { CardBackView, PlayingCard } from '../components/PlayingCard';
@@ -24,6 +24,7 @@ export function HomeScreen(p: {
   onPlayBots: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  onOpenPremium: () => void;
 }) {
   const lvl = levelFromXp(p.xp);
   return (
@@ -38,6 +39,9 @@ export function HomeScreen(p: {
 
       <div className="absolute right-4 top-3 flex gap-2">
         <PWAInstallButton />
+        <GameButton tone="gold" onClick={p.onOpenPremium} className="h-11 px-4 text-sm !rounded-2xl">
+          <Crown className="w-5 h-5" /> Powers
+        </GameButton>
         <GameButton onClick={p.onOpenSettings} className="h-11 px-4 text-sm !rounded-2xl">
           <Settings className="w-5 h-5" /> Settings
         </GameButton>

@@ -124,6 +124,9 @@ export function getCardArtPath(card: Pick<GameCard, 'color' | 'kind' | 'value'>)
     const v = Math.max(0, Math.min(9, card.value ?? 0));
     return `/assets/cards/${c}_${v}.jpg`;
   }
+  if (card.color !== 'wild' && (card.kind === 'skip' || card.kind === 'reverse' || card.kind === 'draw2')) {
+    return `/assets/cards/${card.color}_${card.kind}.jpg`;
+  }
   return `/assets/cards/${card.kind}.jpg`;
 }
 
@@ -140,30 +143,17 @@ export function PowerCardIllustration({ kind, size = 56 }: { kind: CardKind; siz
   );
 }
 
-const DEFAULT_ACTION_COLOR: Partial<Record<CardKind, PlayableColor>> = {
-  skip: 'red',
-  reverse: 'green',
-  draw2: 'blue',
-};
-
-const SUIT_RING_HEX: Record<PlayableColor, string> = {
-  red: '#FF4E42',
-  blue: '#38BDF8',
-  green: '#84CC16',
-  yellow: '#FACC15',
-};
-
 export const CARD_SIZE = {
   xs: { w: 40, h: 58 },
   sm: { w: 58, h: 84 },
-  md: { w: 72, h: 104 },
+  md: { w: 80, h: 116 },
   lg: { w: 96, h: 140 },
 } as const;
 
 const CARD_SIZE_CLASS = {
   xs: 'w-10 h-[58px] rounded-lg',
   sm: 'w-[58px] h-[84px] rounded-lg',
-  md: 'w-[72px] h-[104px] rounded-xl',
+  md: 'w-20 h-[116px] rounded-xl',
   lg: 'w-24 h-[140px] rounded-2xl',
 } as const;
 
@@ -212,42 +202,6 @@ export interface PlayingCardProps {
   className?: string;
 }
 
-const SUIT_BORDER_STYLE: Record<
-  PlayableColor | 'wild',
-  { border: string; edge: string; glow: string; rim: string }
-> = {
-  red: {
-    border: '#FF6B4A',
-    edge: '#6B130B',
-    glow: 'rgba(255, 92, 51, 0.68)',
-    rim: 'rgba(255, 190, 148, 0.72)',
-  },
-  blue: {
-    border: '#38BDF8',
-    edge: '#0B3A5E',
-    glow: 'rgba(56, 189, 248, 0.68)',
-    rim: 'rgba(186, 230, 253, 0.76)',
-  },
-  green: {
-    border: '#84CC16',
-    edge: '#1C470D',
-    glow: 'rgba(132, 204, 22, 0.65)',
-    rim: 'rgba(217, 249, 157, 0.72)',
-  },
-  yellow: {
-    border: '#FFD426',
-    edge: '#6E4804',
-    glow: 'rgba(255, 212, 38, 0.74)',
-    rim: 'rgba(254, 249, 195, 0.8)',
-  },
-  wild: {
-    border: '#E879F9',
-    edge: '#2E1065',
-    glow: 'rgba(192, 132, 252, 0.74)',
-    rim: 'rgba(245, 208, 254, 0.78)',
-  },
-};
-
 export function PlayingCard({
   card,
   size = 'md',
@@ -261,33 +215,11 @@ export function PlayingCard({
   className = '',
 }: PlayingCardProps) {
   const isWild = card.color === 'wild';
-  const isNumber = card.kind === 'number';
   const meta = CARD_META[card.kind];
-  const colorMeta = isWild ? null : COLOR_META[card.color as PlayableColor];
   const artSrc = getCardArtPath(card);
-  const familyKey: PlayableColor | 'wild' = isWild ? 'wild' : (card.color as PlayableColor);
-  const suitStyle = SUIT_BORDER_STYLE[familyKey];
-
-  // Colored basic action cards (Skip/Reverse/Draw2) share one artwork each; when
-  // dealt in a different suit color, apply a subtle tint wash so players
-  // immediately recognize the matching color alongside the family medallion.
-  const needsSuitTint =
-    !isWild && !isNumber && DEFAULT_ACTION_COLOR[card.kind] !== card.color;
-  const suitColor = !isWild ? (card.color as PlayableColor) : null;
-
-  const sizeClass = CARD_SIZE_CLASS[size];
-
   const InteractiveTag = onClick ? 'button' : 'div';
-  const ariaLabel = `${isWild ? 'Wild' : colorMeta!.name} ${meta.name}${isNumber ? ` ${card.value}` : ''}`;
-
-  const cssVars = {
-    '--card-edge': suitStyle.edge,
-    '--card-glow': playable && !dimmed ? suitStyle.glow : 'rgba(16, 8, 32, 0.35)',
-    '--card-rim': playable && !dimmed ? suitStyle.rim : 'rgba(255, 255, 255, 0.2)',
-    borderColor: selected ? '#FFD426' : suitStyle.border,
-  } as React.CSSProperties;
-
-  const medallionSize = size === 'lg' ? 24 : size === 'md' ? 19 : 16;
+  const colorName = isWild ? 'Wild' : COLOR_META[card.color as PlayableColor].name;
+  const ariaLabel = `${colorName} ${meta.name}${card.kind === 'number' ? ` ${card.value}` : ''}`;
 
   return (
     <InteractiveTag
@@ -297,61 +229,19 @@ export function PlayingCard({
       onContextMenu={onContextMenu}
       aria-label={onClick ? ariaLabel : undefined}
       className={[
-        'group relative block overflow-hidden select-none shrink-0 border-[2.5px] bg-[#140826]',
-        sizeClass,
-        selected
-          ? 'ring-[3px] ring-[#FFF57A] card-surface-playable cursor-pointer'
-          : playable && onClick
-            ? 'cursor-pointer card-surface-playable'
-            : dimmed
-              ? 'card-surface brightness-[.55] grayscale-[38%]'
-              : 'card-surface',
-        onClick ? 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD426]' : '',
-        meta.category === 'power' && !dimmed && size !== 'xs' ? 'card-power' : '',
-        playable && onClick && !selected ? 'card-ready' : '',
+        'card-face relative block overflow-hidden select-none shrink-0 bg-white',
+        CARD_SIZE_CLASS[size],
+        selected ? 'card-selected' : playable && onClick ? 'card-playable cursor-pointer' : '',
+        dimmed ? 'card-dimmed' : '',
         className,
       ].join(' ')}
-      style={cssVars}
     >
-      {/* Full-bleed high-resolution illustrated card art */}
-      <img
-        src={artSrc}
-        alt={ariaLabel}
-        className="w-full h-full object-fill select-none pointer-events-none block"
-        draggable={false}
-      />
-
-      {/* Suit color tint wash only when an action card is dealt in a non-default color */}
-      {needsSuitTint && suitColor && (
-        <div
-          className="absolute inset-0 pointer-events-none mix-blend-color opacity-72"
-          style={{ backgroundColor: SUIT_RING_HEX[suitColor] }}
-          aria-hidden="true"
-        />
+      <img src={artSrc} alt={ariaLabel} className="w-full h-full object-fill select-none pointer-events-none block" draggable={false} />
+      {colorblindPatterns && !isWild && (
+        <span className="absolute top-1 right-1 pointer-events-none">
+          <CardFamilyMedallion color={card.color} size={16} />
+        </span>
       )}
-
-      {/* Custom metallic card family emblem medallion (top-right corner) */}
-      {(size === 'lg' || size === 'md' || needsSuitTint || colorblindPatterns) && size !== 'xs' && (
-        <div className="absolute top-1 right-1 z-10 pointer-events-none">
-          <CardFamilyMedallion color={familyKey} size={medallionSize} />
-        </div>
-      )}
-
-      {/* Glossy 2.5D specular foil sheen + top bevel highlight + inner glowing rim */}
-      {!dimmed && (
-        <div
-          className="absolute inset-0 pointer-events-none card-25d-sheen opacity-60 group-hover:opacity-92 transition-opacity duration-150"
-          aria-hidden="true"
-        />
-      )}
-      <div
-        className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-white/80 to-transparent pointer-events-none"
-        aria-hidden="true"
-      />
-      <div
-        className="absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/25 pointer-events-none"
-        aria-hidden="true"
-      />
     </InteractiveTag>
   );
 }
