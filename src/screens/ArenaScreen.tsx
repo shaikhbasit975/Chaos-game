@@ -538,8 +538,8 @@ export function ArenaScreen(props: Props) {
       </div>
 
       {/* status line */}
-      <div data-zone="status" className="absolute flex justify-center items-center gap-2 h-6" style={{ left: 150, right: 150, top: pileY + 70 * pile + 3 }}>
-        <span key={status} className={`${isTarget ? 'alert-pulse' : 'pop-in'} px-3 h-6 leading-5 rounded-full border-2 bg-[#2C080F]/95 text-xs font-display font-extrabold whitespace-nowrap ${isTarget ? 'border-[#FF477E] text-[#FF7AA2]' : isMyTurn ? 'border-[#FFD426] text-[#FFD426]' : 'border-[#FA5878] text-[#FFF0D5]'}`}>
+      <div data-zone="status" className="absolute flex justify-center items-center gap-2 h-6" style={{ left: 150, right: 150, top: pileY + 61 * pile + 6 }}>
+        <span key={status} className={`${isTarget ? 'alert-pulse' : 'pop-in'} px-3 h-6 leading-5 rounded-full border-2 bg-[#2C080F]/95 text-xs font-display font-extrabold whitespace-nowrap ${isTarget ? 'border-[#FF477E] text-[#FF7AA2]' : isMyTurn ? 'turn-pill' : 'border-[#FA5878] text-[#FFF0D5]'}`}>
           {status}{modifiers ? ` · ${modifiers}` : ''}
         </span>
         {isTarget && (
@@ -553,9 +553,9 @@ export function ArenaScreen(props: Props) {
         const sel = selectedId === card.id;
         return (
           <div
-            key={card.id} data-zone="hand" className="hand-slot"
+            key={card.id} data-zone="hand" className={`hand-slot ${playable ? 'can-play' : ''}`}
             style={{
-              transform: `translate3d(${hand.at(i).x}px, ${hand.at(i).y - (sel ? 18 : playable ? 5 : 0)}px, 0) rotate(${sel ? 0 : hand.at(i).rot}deg)`,
+              transform: `translate3d(${hand.at(i).x}px, ${hand.at(i).y - (sel ? 22 : playable ? 12 : 0)}px, 0) rotate(${sel ? 0 : hand.at(i).rot}deg)`,
               zIndex: sel ? 40 : i + 1,
               visibility: incoming.has(card.id) ? 'hidden' : 'visible',
             }}

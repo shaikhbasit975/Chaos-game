@@ -146,15 +146,15 @@ export function PowerCardIllustration({ kind, size = 56 }: { kind: CardKind; siz
 export const CARD_SIZE = {
   xs: { w: 40, h: 58 },
   sm: { w: 58, h: 84 },
-  md: { w: 80, h: 116 },
-  lg: { w: 96, h: 140 },
+  md: { w: 72, h: 104 },
+  lg: { w: 84, h: 122 },
 } as const;
 
 const CARD_SIZE_CLASS = {
   xs: 'w-10 h-[58px] rounded-lg',
   sm: 'w-[58px] h-[84px] rounded-lg',
-  md: 'w-20 h-[116px] rounded-xl',
-  lg: 'w-24 h-[140px] rounded-2xl',
+  md: 'w-[72px] h-[104px] rounded-xl',
+  lg: 'w-[84px] h-[122px] rounded-2xl',
 } as const;
 
 export function CardBackView({
@@ -237,9 +237,9 @@ export function PlayingCard({
       ].join(' ')}
     >
       <img src={artSrc} alt={ariaLabel} className="w-full h-full object-fill select-none pointer-events-none block" draggable={false} />
-      {colorblindPatterns && !isWild && (
+      {(size === 'md' || size === 'lg' || colorblindPatterns) && (
         <span className="absolute top-1 right-1 pointer-events-none">
-          <CardFamilyMedallion color={card.color} size={16} />
+          <CardFamilyMedallion color={isWild ? 'wild' : (card.color as PlayableColor)} size={size === 'lg' ? 20 : 17} />
         </span>
       )}
     </InteractiveTag>
