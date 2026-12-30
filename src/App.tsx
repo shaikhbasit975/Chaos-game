@@ -1,4 +1,8 @@
 import { initPurchases, lockedKinds } from './utils/premium';
+import { FINALE_MS } from './fx/LastCardFinale';
+import { ConfirmQuit } from './components/ConfirmQuit';
+import { addRound, type Scores } from './utils/score';
+import { useBackButton } from './utils/useBackButton';
 import { CARD_META, PLAYABLE_COLORS } from './engine/deckConfig';
 import { preloadCards } from './fx/effects';
 import { getCardArtPath } from './components/PlayingCard';
@@ -110,6 +114,8 @@ export default function App() {
   const [localGame, setLocalGame] = useState<GameSnapshot | null>(null);
   const [localSelfId] = useState<string>('local_player');
 
+  const [localScores, setLocalScores] = useState<Scores>({});
+  const [askQuit, setAskQuit] = useState(false);
   const [recentEmotes, setRecentEmotes] = useState<QuickEmoteEvent[]>([]);
   const [lastXpEarned, setLastXpEarned] = useState<number>(0);
   const recordedMatchIdRef = useRef<string | null>(null);
@@ -156,6 +162,9 @@ export default function App() {
     if (!activeView || activeView.phase !== 'finished') return;
     if (recordedMatchIdRef.current === activeView.id) return;
     recordedMatchIdRef.current = activeView.id;
+    if (!mpGameView) {
+      setLocalScores((s) => addRound(s, activeView.players.map((p) => ({ id: p.id, cards: p.handCount })), activeView.winnerPlayerIds));
+    }
 
     const didWin = activeView.winnerPlayerIds.includes(activeView.selfId);
     const selfStats = activeView.players.find((p) => p.id === activeView.selfId)?.stats;
@@ -187,7 +196,7 @@ export default function App() {
     else sound.defeat();
     // let the winning moment play out on the table first
     window.clearTimeout(resultsTimer.current);
-    resultsTimer.current = window.setTimeout(() => setScreen((s) => (s === 'arena' ? 'results' : s)), 3200);
+    resultsTimer.current = window.setTimeout(() => setScreen((s) => (s === 'arena' ? 'results' : s)), settings.reducedMotion ? 3200 : FINALE_MS + 2600);
   }, [activeView]);
 
   // Multiplayer event listener
@@ -597,8 +606,27 @@ export default function App() {
     setNotice('');
     setLocalGame(null);
     setNetError(null);
+    setLocalScores({});
+    setAskQuit(false);
     setScreen('home');
   };
+
+  const requestQuit = () => setAskQuit(true);
+  useEffect(() => {
+    if (screen !== 'arena' && screen !== 'lobby') setAskQuit(false);
+  }, [screen]);
+  useBackButton(screen !== 'home' && screen !== 'splash', () => {
+    if (screen === 'arena' || screen === 'lobby') {
+      // a second press closes the question again
+      setAskQuit((v) => !v);
+    } else if (screen === 'results') handleLeaveToHome();
+    else if (screen === 'create' || screen === 'join') cancelConnect();
+    else if (screen === 'profile' || screen === 'howto' || screen === 'collection') backFromSub();
+    else setScreen('home');
+  });
+  const scores: Scores = lobby && isMultiplayer
+    ? Object.fromEntries(lobby.players.map((p) => [p.id, { wins: p.wins ?? 0, points: p.points ?? 0 }]))
+    : localScores;
 
   const handleRematch = () => {
     recordedMatchIdRef.current = null;
@@ -675,7 +703,8 @@ export default function App() {
           onCatchChaos={handleCatchChaos}
           onSendEmote={handleSendEmote}
           onToggleMute={toggleMute}
-          onExit={handleLeaveToHome}
+          onExit={activeView.phase === 'finished' ? handleLeaveToHome : requestQuit}
+          scores={scores}
         />
       );
     }
@@ -684,6 +713,7 @@ export default function App() {
       return (
         <ResultsScreen
           view={activeView}
+          scores={scores}
           xpEarned={lastXpEarned}
           isHost={!isMultiplayer || lobby?.players.find((p) => p.isHost)?.id === mpSelfId}
           reducedMotion={settings.reducedMotion}
@@ -700,7 +730,7 @@ export default function App() {
           selfId={mpSelfId}
           recentEmotes={recentEmotes}
           error={netError}
-          onLeave={handleLeaveToHome}
+          onLeave={requestQuit}
           onToggleReady={(ready) => net.send({ type: 'set_ready', ready })}
           onStart={() => {
             enterImmersiveLandscape();
@@ -719,7 +749,7 @@ export default function App() {
       return <CreateRoomScreen isConnecting={isConnecting} error={netError} onBack={cancelConnect} onConfirm={handleCreateRoom} />;
     }
     if (screen === 'bot_setup') {
-      return <CreateRoomScreen isOfflineBotMode onBack={goTo('home')} onConfirm={startOfflineBotMatch} />;
+      return <CreateRoomScreen isOfflineBotMode onBack={goTo('home')} onConfirm={(s) => { setLocalScores({}); startOfflineBotMatch(s); }} />;
     }
     if (screen === 'join') {
       return <JoinRoomScreen initialCode={initialJoinCode} isConnecting={isConnecting} error={netError} onBack={cancelConnect} onJoin={handleJoinRoom} />;
@@ -778,6 +808,13 @@ export default function App() {
       </div>
       <Stage>
         {content}
+        {askQuit && (screen === 'arena' || screen === 'lobby') && (
+          <ConfirmQuit
+            message={screen === 'lobby' ? 'You will leave this room.' : isMultiplayer ? 'You will leave the match and lose your cards and score.' : 'This match and its scores will be lost.'}
+            onStay={() => setAskQuit(false)}
+            onQuit={handleLeaveToHome}
+          />
+        )}
         {toast && (
           <div role="status" className="pop-in absolute left-1/2 -translate-x-1/2 top-16 z-[60] px-4 py-1.5 rounded-full bg-[#FF477E] border-2 border-white text-xs font-bold whitespace-nowrap">
             {toast}

@@ -299,6 +299,8 @@ export interface LobbyPlayerSummary {
   connected: boolean;
   ready: boolean;
   teamId: 0 | 1 | null;
+  wins: number;
+  points: number;
 }
 
 export interface LobbyRoomView {

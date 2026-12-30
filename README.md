@@ -52,3 +52,6 @@ Swap, Magnet, Equalizer, Dictator (Boss), Tornado and Chaos King stay out of the
 3. Install the app from the Play testing link. Purchases do not work in a sideloaded APK or on the web.
 
 The purchase is checked on the device only. Add server-side verification if piracy becomes a concern.
+
+## Scoreboard
+Scores last for one room (or one bot session). The winner gets 1 win and 10 points for every card the others still hold.

@@ -3,11 +3,14 @@
  * size (seats, piles, status line, hand, corner controls), so nothing overlaps.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUpDown, Maximize2, Megaphone, RotateCcw, RotateCw, Smile, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUpDown, Maximize2, Trophy, Megaphone, RotateCcw, RotateCw, Smile, Volume2, VolumeX, X } from 'lucide-react';
 import { CrownSpin, Element3D } from '../components/Art3D';
 import { CardFan } from '../components/CardFan';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { PlayerTile } from '../components/PlayerTile';
+import { Scoreboard } from '../components/Scoreboard';
+import { LastCardFinale } from '../fx/LastCardFinale';
+import type { Scores } from '../utils/score';
 import { TableScene, TurnArrows } from '../components/TableScene';
 import { CARD_SIZE, CardBackView, CardFamilyMedallion, PlayingCard } from '../components/PlayingCard';
 import { useStage } from '../components/Stage';
@@ -36,6 +39,7 @@ interface Props {
   onSendEmote: (emoteId: string) => void;
   onToggleMute: () => void;
   onExit: () => void;
+  scores: Scores;
 }
 
 type SortMode = 'color' | 'number' | 'power';
@@ -94,6 +98,8 @@ export function ArenaScreen(props: Props) {
   const [chosenColor, setChosenColor] = useState<PlayableColor | null>(null);
   const [inspected, setInspected] = useState<GameCard | null>(null);
   const [showEmotes, setShowEmotes] = useState(false);
+  const [showScores, setShowScores] = useState(false);
+  const [finale, setFinale] = useState(false);
   const [seatFx, setSeatFx] = useState<Record<string, SeatPowerFx>>({});
   const [landedTop, setLandedTop] = useState<GameCard>(view.topCard);
   const [incoming, setIncoming] = useState<Set<string>>(new Set());
@@ -332,16 +338,31 @@ export function ArenaScreen(props: Props) {
 
   // winning moment: let the last card land first, so nothing flies across the victory screen
   const [showWin, setShowWin] = useState(false);
+  const revealWin = () => {
+    setFinale(false);
+    setShowWin(true);
+    setPowers([]);
+    if (layer.current && !calm) {
+      layer.current.replaceChildren();
+      celebrate(layer.current, w, h);
+    }
+  };
   useEffect(() => {
-    if (!finished) return setShowWin(false);
+    if (!finished) {
+      setFinale(false);
+      return setShowWin(false);
+    }
+    // a short beat, then the camera takes over
     const id = window.setTimeout(() => {
-      setShowWin(true);
+      if (calm) return revealWin();
+      setSelectedId(null);
+      setPickerCard(null);
+      setInspected(null);
+      setShowScores(false);
       setPowers([]);
-      if (layer.current && !calm) {
-        layer.current.replaceChildren();
-        celebrate(layer.current, w, h);
-      }
-    }, calm ? 0 : 1000);
+      layer.current?.replaceChildren();
+      setFinale(true);
+    }, calm ? 0 : 250);
     return () => clearTimeout(id);
   }, [finished]);
 
@@ -458,6 +479,7 @@ export function ArenaScreen(props: Props) {
           ) : (
             <div className="name-pill">
               <span className="truncate">{p.nickname}</span>
+              {props.scores[p.id]?.wins ? <span className="text-[#FFD426]">🏆{props.scores[p.id].wins}</span> : null}
               <span className={`tag ${p.isBot ? 'tag-bot' : 'tag-player'}`}>{p.isBot ? 'BOT' : p.connected ? 'PLAYER' : 'OFF'}</span>
               {p.finishedOrder !== null && <span className="text-[#FFD426]">#{p.finishedOrder}</span>}
               {p.teamId !== null && <span style={{ color: p.teamId === 0 ? '#38BDF8' : '#FF8FB1' }}>T{p.teamId + 1}</span>}
@@ -497,6 +519,9 @@ export function ArenaScreen(props: Props) {
           else void document.documentElement.requestFullscreen?.().catch(() => {});
         }}>
           <Maximize2 className="w-5 h-5" />
+        </IconButton>
+        <IconButton label="Scoreboard" tone="dark" onClick={() => setShowScores(true)}>
+          <Trophy className="w-5 h-5 text-[#FFD426]" />
         </IconButton>
         <IconButton label="Emotes" onClick={() => setShowEmotes((v) => !v)}>
           <Smile className="w-5 h-5" />
@@ -614,7 +639,24 @@ export function ArenaScreen(props: Props) {
       </div>
 
       <div ref={layer} className="fx-layer" aria-hidden="true" />
-      <PowerFx items={showWin ? [] : powers} rectOf={rectOf} width={w} height={h} />
+      <PowerFx items={showWin || finale ? [] : powers} rectOf={rectOf} width={w} height={h} />
+
+      {showScores && (
+        <div className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center" onClick={() => setShowScores(false)}>
+          <div className="hud-panel pop-in w-[360px]" onClick={(e) => e.stopPropagation()}>
+            <h3 className="hud-title text-center">Scoreboard</h3>
+            <Scoreboard players={view.players} scores={props.scores} selfId={view.selfId} />
+            <GameButton tone="gold" className="h-9 px-5 text-sm mx-auto mt-2" onClick={() => setShowScores(false)}>Close</GameButton>
+          </div>
+        </div>
+      )}
+
+      {finale && (
+        <LastCardFinale
+          card={view.topCard} players={view.players} selfId={view.selfId} winnerId={view.winnerPlayerIds[0]}
+          size={Math.min(370, h - 60)} onDone={revealWin}
+        />
+      )}
 
       {showEmotes && (
         <div className="absolute inset-0 z-50 bg-black/70 flex items-center justify-center" onClick={() => setShowEmotes(false)}>

@@ -6,11 +6,11 @@ import type { BotDifficulty, GameMode, RoomSettings } from '../engine/types';
 import { sound } from '../utils/sound';
 
 const MODE_ART: Record<GameMode, string> = {
-  classic: '/assets/ui/mode_classic.jpg',
-  extreme: '/assets/ui/mode_extreme.jpg',
-  speed: '/assets/ui/mode_speed.jpg',
-  team: '/assets/ui/mode_team.jpg',
-  bot: '/assets/ui/mode_bot.jpg',
+  classic: '/assets/ui/mode_classic.png',
+  extreme: '/assets/ui/mode_extreme.png',
+  speed: '/assets/ui/mode_speed.png',
+  team: '/assets/ui/mode_team.png',
+  bot: '/assets/ui/mode_bot.png',
 };
 const MODE_GRAD: Record<GameMode, string> = {
   classic: 'linear-gradient(90deg,#1E3A8A,#2563EB)',
@@ -80,7 +80,7 @@ export function CreateRoomScreen({
                 className={`flex-1 min-h-0 max-h-16 flex items-center gap-2.5 px-2 rounded-xl border-[3px] text-left transition-transform ${s.mode === m ? 'border-[#FFD426] scale-[1.02] shadow-[0_0_16px_rgba(255,212,38,.6)]' : 'border-white/15 opacity-75'}`}
                 style={{ background: MODE_GRAD[m] }}
               >
-                <img src={MODE_ART[m]} alt="" className="h-9 w-9 rounded-lg object-cover" />
+                <img src={MODE_ART[m]} alt="" className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,.5)]" />
                 <span className="font-display font-extrabold italic text-sm truncate">{MODE_META[m].name.toUpperCase()}</span>
               </button>
             ))}

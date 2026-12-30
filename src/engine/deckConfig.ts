@@ -494,16 +494,19 @@ export const CARD_BACKS: CardBackMeta[] = [
   {
     id: 'electric_grid',
     name: 'Electric Grid',
+    image: '/assets/cards/back_electric.jpg',
     accent: '#34D8FF',
   },
   {
     id: 'acid_hazard',
     name: 'Acid Hazard',
+    image: '/assets/cards/back_acid.jpg',
     accent: '#D6FF43',
   },
   {
     id: 'royal_obsidian',
     name: 'Royal Obsidian',
+    image: '/assets/cards/back_royal.jpg',
     accent: '#FF477E',
   },
 ];

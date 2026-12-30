@@ -69,6 +69,9 @@ export function LobbyScreen(p: {
                       {x.isHost ? 'Host · Player' : x.isBot ? 'BOT' : x.ready ? 'Player · Ready' : 'Player · Waiting'}
                     </span>
                   )}
+                  {(x.wins > 0 || x.points > 0) && (
+                    <span className="text-[10px] font-mono font-bold text-[#FFD426]">🏆 {x.wins} · {x.points} pts</span>
+                  )}
                   {team && (
                     <button type="button" disabled={!isHost} onClick={() => p.onToggleTeam(x.id)} className={`text-[10px] font-extrabold rounded-full px-3 py-0.5 ${x.teamId === 0 ? 'bg-[#38BDF8] text-[#082F49]' : 'bg-[#FF477E]'}`}>
                       Team {(x.teamId ?? 0) + 1}

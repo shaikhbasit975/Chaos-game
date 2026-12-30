@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { ChaosLogo } from '../components/ChaosLogo';
-import { PlayingCard } from '../components/PlayingCard';
 
 export function SplashScreen({ onDone }: { onDone: () => void }) {
   useEffect(() => {
@@ -23,65 +22,8 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
         }}
       />
 
-      <div className="relative flex items-center justify-center w-full h-56 pointer-events-none">
-        <div
-          className="absolute animate-splash-slam"
-          style={
-            {
-              '--from-x': '-220px',
-              '--from-y': '-80px',
-              '--from-rot': '-42deg',
-              '--to-rot': '-18deg',
-              left: 'calc(50% - 108px)',
-            } as React.CSSProperties
-          }
-        >
-          <PlayingCard
-            card={{ id: 'sp1', color: 'red', kind: 'inferno' }}
-            size="md"
-          />
-        </div>
-
-        <div
-          className="absolute animate-splash-slam"
-          style={
-            {
-              '--from-x': '220px',
-              '--from-y': '-60px',
-              '--from-rot': '40deg',
-              '--to-rot': '16deg',
-              left: 'calc(50% + 16px)',
-              animationDelay: '60ms',
-            } as React.CSSProperties
-          }
-        >
-          <PlayingCard
-            card={{ id: 'sp2', color: 'blue', kind: 'freeze' }}
-            size="md"
-          />
-        </div>
-
-        <div
-          className="absolute animate-splash-slam z-10"
-          style={
-            {
-              '--from-x': '0px',
-              '--from-y': '180px',
-              '--from-rot': '12deg',
-              '--to-rot': '-2deg',
-              animationDelay: '120ms',
-            } as React.CSSProperties
-          }
-        >
-          <PlayingCard
-            card={{ id: 'sp3', color: 'wild', kind: 'chaos_king' }}
-            size="lg"
-          />
-        </div>
-      </div>
-
       <div className="relative z-20 mt-4 animate-card-play">
-        <ChaosLogo size="lg" showTagline />
+        <ChaosLogo size="xl" showTagline />
       </div>
     </button>
   );

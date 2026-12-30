@@ -1,4 +1,5 @@
 import { PREMIUM_POWERS } from './deckConfig';
+import { addRound } from '../utils/score';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -361,4 +362,11 @@ test('locked premium powers never enter the deck', () => {
   const free = buildDeck({ excludeKinds: PREMIUM_POWERS });
   assert.equal(free.filter((c) => PREMIUM_POWERS.includes(c.kind as never)).length, 0);
   assert.equal(full.length - free.length, 7);
+});
+
+test('session score gives winners a win and 10 points per card left with the others', () => {
+  const players = [{ id: 'a', cards: 0 }, { id: 'b', cards: 3 }, { id: 'c', cards: 2 }];
+  const once = addRound({}, players, ['a']);
+  assert.deepEqual(once, { a: { wins: 1, points: 50 } });
+  assert.deepEqual(addRound(once, players, ['a']).a, { wins: 2, points: 100 });
 });

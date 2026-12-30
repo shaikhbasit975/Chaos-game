@@ -4,6 +4,7 @@ import type { CardKind } from '../engine/types';
  *  - inside the host player's app (serverless relay rooms), and
  *  - inside server.ts (self-hosted WebSocket server).
  */
+import { addRound } from '../utils/score';
 import { BOT_NAMES, DEFAULT_ROOM_SETTINGS, QUICK_EMOTES , PREMIUM_POWERS } from '../engine/deckConfig';
 import {
   buildClientView, callChaos, catchChaos, createMatch, drawCard,
@@ -32,6 +33,9 @@ interface Member {
   ready: boolean;
   teamId: 0 | 1 | null;
   conn: Conn | null;
+  /** running session score */
+  wins?: number;
+  points?: number;
 }
 
 interface Room {
@@ -150,7 +154,7 @@ export class RoomHub {
       status: room.status,
       players: room.members.map((m) => ({
         id: m.id, nickname: m.nickname, avatarId: m.avatarId, avatarColor: m.avatarColor,
-        isBot: m.isBot, isHost: m.isHost, connected: m.connected, ready: m.ready, teamId: m.teamId,
+        isBot: m.isBot, isHost: m.isHost, connected: m.connected, ready: m.ready, teamId: m.teamId, wins: m.wins ?? 0, points: m.points ?? 0,
       })),
     };
   }
@@ -225,7 +229,13 @@ export class RoomHub {
     this.clearTimers(room);
     const game = room.game;
     if (!game || game.phase !== 'playing') {
-      if (game?.phase === 'finished') {
+      if (game?.phase === 'finished' && room.status !== 'finished') {
+        const scores = addRound(
+          Object.fromEntries(room.members.map((m) => [m.id, { wins: m.wins ?? 0, points: m.points ?? 0 }])),
+          game.players.map((p) => ({ id: p.id, cards: p.hand.length })),
+          game.winnerPlayerIds,
+        );
+        for (const m of room.members) Object.assign(m, scores[m.id]);
         room.status = 'finished';
         this.broadcastLobby(room);
       }
