@@ -901,10 +901,6 @@ input { -webkit-user-select: text; user-select: text; }
 .tile-secs-low { background: #ff3b4e; color: #fff; }
 .tile-bomb { position: absolute; left: -8px; bottom: -5px; z-index: 3; font-size: 11px; font-weight: 800; background: #2c080f; border-radius: 99px; padding: 0 5px; }
 .name-pill { position: relative; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 128px; height: 17px; padding: 0 8px; border-radius: 99px; background: rgba(62,24,8,.9); color: #ffe9a8; font: 800 10.5px var(--font-display); white-space: nowrap; }
-.turn-arrows { position: absolute; width: 240px; height: 164px; pointer-events: none; opacity: .92; }
-.color-chip { position: absolute; width: 66px; height: 60px; border-radius: 16px; border: 3px solid #fff; box-shadow: 0 5px 0 rgba(60,20,5,.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-.color-chip b { font: 800 14px var(--font-display); line-height: 1; }
-.color-chip small { display: flex; align-items: center; gap: 2px; font-size: 7.5px; font-weight: 800; }
 @keyframes ringRun { to { stroke-dashoffset: 100; } }
 @keyframes tileGlow { 50% { opacity: .35; transform: scale(1.08); } }
 .reduced-motion .tile-turn::before { animation: none; }

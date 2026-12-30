@@ -57,22 +57,3 @@ export const TableScene = memo(function TableScene({ w, h, cx, cy, rx, ry }: Tab
     </svg>
   );
 });
-
-/** The two arrows around the discard pile; they take the active colour and turn with play. */
-export function TurnArrows({ x, y, color, clockwise }: { x: number; y: number; color: string; clockwise: boolean }) {
-  return (
-    <div className="turn-arrows" style={{ left: x - 120, top: y - 82 }} aria-hidden="true">
-      <svg width="240" height="164" viewBox="0 0 240 164" style={{ transform: clockwise ? undefined : 'scaleX(-1)' }}>
-        <g fill="none" strokeLinecap="round">
-          {[0, 180].map((turn) => (
-            <g key={turn} transform={`rotate(${turn} 120 82)`}>
-              <path d="M 26 56 C 46 18, 118 0, 186 24" stroke="#fff" strokeWidth="13" />
-              <path d="M 26 56 C 46 18, 118 0, 186 24" stroke={color} strokeWidth="7" />
-              <path d="M 180 8 L 210 34 L 172 40 Z" fill={color} stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
-            </g>
-          ))}
-        </g>
-      </svg>
-    </div>
-  );
-}

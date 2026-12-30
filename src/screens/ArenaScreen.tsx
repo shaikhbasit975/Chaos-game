@@ -3,7 +3,7 @@
  * size (seats, piles, status line, hand, corner controls), so nothing overlaps.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUpDown, Maximize2, Trophy, Megaphone, RotateCcw, RotateCw, Smile, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUpDown, Maximize2, Trophy, Megaphone, Smile, Volume2, VolumeX, X } from 'lucide-react';
 import { CrownSpin, Element3D } from '../components/Art3D';
 import { CardFan } from '../components/CardFan';
 import { CharacterAvatar } from '../components/CharacterAvatar';
@@ -11,7 +11,7 @@ import { PlayerTile } from '../components/PlayerTile';
 import { Scoreboard } from '../components/Scoreboard';
 import { LastCardFinale } from '../fx/LastCardFinale';
 import type { Scores } from '../utils/score';
-import { TableScene, TurnArrows } from '../components/TableScene';
+import { TableScene } from '../components/TableScene';
 import { CARD_SIZE, CardBackView, CardFamilyMedallion, PlayingCard } from '../components/PlayingCard';
 import { useStage } from '../components/Stage';
 import { GameButton, IconButton } from '../components/ui';
@@ -505,7 +505,6 @@ export function ArenaScreen(props: Props) {
   return (
     <div ref={table} className="absolute inset-0">
       <TableScene w={w} h={h} cx={cx} cy={cy} rx={rx} ry={ry} />
-      <TurnArrows x={discardPt.x} y={discardPt.y} color={color.bg} clockwise={view.direction === 1} />
 
       <IconButton label="Leave match" tone="dark" onClick={props.onExit} className="!absolute left-2 top-2">
         <ArrowLeft className="w-5 h-5" />
@@ -549,17 +548,15 @@ export function ArenaScreen(props: Props) {
 
       {/* discard pile */}
       <div data-zone="discard" className="absolute" style={{ left: discardPt.x - 48, top: discardPt.y - 70, scale: String(pile) }}>
+        {/* only after a Wild: the card itself no longer shows which colour to play */}
+        {view.topCard.color !== view.activeColor && (
+          <span data-testid="wild-colour" aria-label={`Play ${color.name}`} className="absolute inset-0 rounded-2xl pointer-events-none" style={{ boxShadow: `0 0 0 5px ${color.bg}, 0 0 22px 10px ${color.bg}` }} />
+        )}
         <div className="absolute inset-0 -rotate-[8deg] -translate-x-1 rounded-2xl bg-[#340C13] border-2 border-white/20" />
         <div className="absolute inset-0 rotate-[8deg] translate-x-1 rounded-2xl bg-[#2C080F] border-2" style={{ borderColor: color.bg }} />
         <div className="relative rotate-[4deg]">
           <PlayingCard card={landedTop} size="lg" colorblindPatterns={settings.colorblindPatterns} />
         </div>
-      </div>
-
-      {/* active colour, right of the pile */}
-      <div data-zone="color" className="color-chip" style={{ left: cx + 118 * pile, top: pileY - 30, background: color.bg, color: color.ink }}>
-        <b key={view.activeColor} className="pop-in">{color.name.toUpperCase()}</b>
-        <small>{view.direction === 1 ? <RotateCw className="w-3 h-3" /> : <RotateCcw className="w-3 h-3" />} PLAY THIS</small>
       </div>
 
       {/* status line */}
